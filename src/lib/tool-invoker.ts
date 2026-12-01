@@ -1,13 +1,16 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { createServer } from "../server.js";
+import { createServer, type ServerOptions } from "../server.js";
 
-let clientInstance: Client | null = null;
+// One client per options set, so a limited (HTTP) server is never reused without its limit.
+const clients = new Map<string, Client>();
 
-async function getClient(): Promise<Client> {
-  if (clientInstance) return clientInstance;
+async function getClient(options: ServerOptions = {}): Promise<Client> {
+  const key = JSON.stringify(options);
+  const cached = clients.get(key);
+  if (cached) return cached;
 
-  const server = createServer();
+  const server = createServer(options);
   const client = new Client({ name: "tool-invoker", version: "1.0.0" });
   const [clientTransport, serverTransport] =
     InMemoryTransport.createLinkedPair();
@@ -17,7 +20,7 @@ async function getClient(): Promise<Client> {
     server.connect(serverTransport),
   ]);
 
-  clientInstance = client;
+  clients.set(key, client);
   return client;
 }
 
@@ -29,8 +32,9 @@ export interface ToolResult {
 export async function invokeTool(
   name: string,
   args: Record<string, unknown>,
+  options: ServerOptions = {},
 ): Promise<ToolResult> {
-  const client = await getClient();
+  const client = await getClient(options);
   const result = await client.callTool({ name, arguments: args });
   return result as ToolResult;
 }
@@ -61,5 +65,5 @@ export async function listTools(): Promise<
 
 /** Reset the cached client instance (for testing) */
 export function _resetClient(): void {
-  clientInstance = null;
+  clients.clear();
 }

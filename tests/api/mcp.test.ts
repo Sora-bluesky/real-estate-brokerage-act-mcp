@@ -1,11 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
-const { handleRequest } = vi.hoisted(() => ({ handleRequest: vi.fn() }));
+const { handleRequest, createServer } = vi.hoisted(() => ({
+  handleRequest: vi.fn(),
+  createServer: vi.fn(() => ({ connect: vi.fn() })),
+}));
 vi.mock("@modelcontextprotocol/sdk/server/streamableHttp.js", () => ({
   StreamableHTTPServerTransport: class { handleRequest = handleRequest; },
 }));
-vi.mock("../../src/server.js", () => ({ createServer: () => ({ connect: vi.fn() }) }));
+vi.mock("../../src/server.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../src/server.js")>()),
+  createServer,
+}));
 
 import handler from "../../api/mcp.js";
 
@@ -45,6 +51,7 @@ describe("MCP HTTP handler", () => {
     const req = makeRequest("POST", { jsonrpc: "2.0" });
     await handler(req, res as unknown as VercelResponse);
     expect(handleRequest).toHaveBeenCalledWith(req, res, req.body);
+    expect(createServer).toHaveBeenCalledWith({ maxLawUpdateChecks: 17 });
     expect(res.status).not.toHaveBeenCalledWith(405);
   });
 });

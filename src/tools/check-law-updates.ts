@@ -112,7 +112,10 @@ function formatHistory(result: LawUpdateCheckResult): string {
   return lines.join("\n");
 }
 
-export function registerCheckLawUpdatesTool(server: McpServer): void {
+export function registerCheckLawUpdatesTool(
+  server: McpServer,
+  maxBatch?: number,
+): void {
   server.tool(
     "check_law_updates",
     "法令の改正状況をe-Gov APIで確認する。法令名指定で単体チェック、グループ指定でバッチチェック、show_historyで改正履歴表示が可能。",
@@ -156,6 +159,18 @@ export function registerCheckLawUpdatesTool(server: McpServer): void {
               ? `グループ「${group}」に該当する法令が見つかりませんでした。`
               : "登録済み法令がありません。";
             return { content: [{ type: "text" as const, text: msg }] };
+          }
+
+          if (maxBatch !== undefined && aliases.length > maxBatch) {
+            return {
+              content: [
+                {
+                  type: "text" as const,
+                  text: `エラー: 確認対象が上限（${maxBatch}件）を超えています（${aliases.length}件）。law_name か group で絞ってください。`,
+                },
+              ],
+              isError: true,
+            };
           }
 
           // Resolve each alias to get law_id

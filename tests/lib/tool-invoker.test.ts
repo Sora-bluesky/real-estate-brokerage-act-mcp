@@ -54,6 +54,16 @@ describe("tool-invoker", () => {
       expect(result.content[0].type).toBe("text");
     });
 
+    it("applies the law update limit passed for HTTP", async () => {
+      const result = await invokeTool(
+        "check_law_updates",
+        {},
+        { maxLawUpdateChecks: 17 },
+      );
+      expect(result.isError).toBe(true);
+      expect(result.content[0].text).toContain("law_name か group で絞ってください");
+    });
+
     it("returns isError for non-existent tool", async () => {
       const result = await invokeTool("non_existent_tool", {});
       expect(result.isError).toBe(true);
