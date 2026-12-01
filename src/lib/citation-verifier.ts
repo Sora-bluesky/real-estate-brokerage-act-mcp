@@ -33,9 +33,9 @@ export function calculateMatchScore(claimed: string, actual: string): number {
     return 1.0;
   }
 
-  // Check if actual text is contained in claimed text
+  // Claimed text contains the actual text plus extra content: the extra is not in the law
   if (normClaimed.includes(normActual)) {
-    return 1.0;
+    return normActual.length / normClaimed.length;
   }
 
   // Calculate longest common substring ratio

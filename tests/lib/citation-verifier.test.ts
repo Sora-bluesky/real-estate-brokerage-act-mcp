@@ -74,6 +74,12 @@ describe("calculateMatchScore", () => {
     expect(score).toBe(1.0);
   });
 
+  it("penalizes claimed text that adds content beyond the actual text", () => {
+    // Actual is 4 of the 9 claimed chars → over half the claim is not in the law.
+    const score = calculateMatchScore("建築物は木造に限る", "建築物は");
+    expect(score).toBeCloseTo(4 / 9);
+  });
+
   it("returns 0 for completely different texts", () => {
     const score = calculateMatchScore("あいうえお", "かきくけこ");
     expect(score).toBe(0);
@@ -155,6 +161,21 @@ describe("verifyCitation", () => {
     expect(result.status).toBe("mismatch");
     expect(result.match_score).toBeLessThan(0.8);
     expect(result.mismatch_detail).toBeDefined();
+  });
+
+  it("returns mismatch when a false sentence is appended to the real article", async () => {
+    vi.mocked(resolveLawId).mockResolvedValue(MOCK_RESOLVED);
+    vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
+    vi.mocked(parseArticle).mockReturnValue(MOCK_ARTICLE as any);
+
+    const result = await verifyCitation(
+      "建築基準法",
+      "20",
+      MOCK_ARTICLE.text +
+        "ただし、木造の建築物については、この限りでなく、構造計算を一切要しないものとする。",
+    );
+    expect(result.status).toBe("mismatch");
+    expect(result.match_score).toBeLessThan(0.8);
   });
 
   it("returns verified for empty claimed_text", async () => {
