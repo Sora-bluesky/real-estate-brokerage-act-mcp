@@ -24,6 +24,7 @@ const schema = {
           .describe("AIが主張する条文テキスト。省略時は条文の存在確認のみ。"),
       }),
     )
+    .max(MAX_CITATIONS)
     .describe("検証対象の引用リスト（最大10件）"),
 };
 
