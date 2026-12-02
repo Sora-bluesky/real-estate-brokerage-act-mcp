@@ -186,6 +186,8 @@ npm run build
 | `group`        | グループ名（バッチチェック、省略時は全グループ） | `税法`     |
 | `show_history` | 改正履歴の詳細を表示（`law_name` 指定時）        | `true`     |
 
+HTTP 版（Vercel の `/api/mcp` と `/api/tools/check_law_updates`）では、1回に確認できる法令は17件までです。超える場合は `law_name` か `group` で絞ってください。stdio 版には上限がなく、`group` を省略すると全件を確認します。
+
 #### `get_laws_batch`
 
 | パラメータ | 説明                                                                   | 例  |

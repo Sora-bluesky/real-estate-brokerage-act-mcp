@@ -141,6 +141,36 @@ describe("check_law_updates tool", () => {
     expect(result.content[0].text).toContain("最新: 3件");
   });
 
+  it("rejects a batch over the HTTP limit before any lookup", async () => {
+    registerCheckLawUpdatesTool(mockServer as any, 17);
+    vi.mocked(resolveLawId).mockResolvedValue(null);
+
+    const result = await handler({});
+
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("law_name か group で絞ってください");
+    expect(resolveLawId).not.toHaveBeenCalled();
+  });
+
+  it("allows a batch within the HTTP limit", async () => {
+    registerCheckLawUpdatesTool(mockServer as any, 17);
+    vi.mocked(resolveLawId).mockResolvedValue(null);
+
+    const result = await handler({ group: "コア（宅建業）" });
+
+    expect(result.isError).toBeUndefined();
+    expect(resolveLawId).toHaveBeenCalledTimes(3);
+  });
+
+  it("checks every registered law with no limit (stdio default)", async () => {
+    vi.mocked(resolveLawId).mockResolvedValue(null);
+
+    const result = await handler({});
+
+    expect(result.isError).toBeUndefined();
+    expect(resolveLawId).toHaveBeenCalledTimes(85);
+  });
+
   it("returns message for non-existent group", async () => {
     const result = await handler({ group: "99章" });
 

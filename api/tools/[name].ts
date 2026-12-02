@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { invokeTool } from "../../src/lib/tool-invoker.js";
+import { HTTP_SERVER_OPTIONS } from "../../src/server.js";
 
 const EXCLUDED_TOOLS = new Set(["validate_presets", "get_metrics"]);
 
@@ -37,7 +38,7 @@ export default async function handler(
           )
         : ((req.body as Record<string, unknown>) ?? {});
 
-    const result = await invokeTool(name, args);
+    const result = await invokeTool(name, args, HTTP_SERVER_OPTIONS);
     res.status(200).json(result);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Unknown error";

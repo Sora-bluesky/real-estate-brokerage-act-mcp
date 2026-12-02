@@ -33,9 +33,9 @@ export function calculateMatchScore(claimed: string, actual: string): number {
     return 1.0;
   }
 
-  // Check if actual text is contained in claimed text
+  // Claimed text contains the actual text plus extra content: the extra is not in the law
   if (normClaimed.includes(normActual)) {
-    return 1.0;
+    return normActual.length / normClaimed.length;
   }
 
   // Calculate longest common substring ratio
@@ -129,12 +129,12 @@ export async function verifyCitation(
     // Compare claimed text against actual text
     const score = calculateMatchScore(claimedText, article.text);
 
-    if (score >= 0.8) {
+    if (score === 1) {
       return {
         law_name: resolved.title,
         article_number: articleNumber,
         status: "verified",
-        match_score: Math.round(score * 100) / 100,
+        match_score: score,
         actual_text: truncate(article.text, MAX_PREVIEW_LENGTH),
       };
     }
@@ -143,7 +143,7 @@ export async function verifyCitation(
       law_name: resolved.title,
       article_number: articleNumber,
       status: "mismatch",
-      match_score: Math.round(score * 100) / 100,
+      match_score: Math.min(0.99, Math.round(score * 100) / 100),
       actual_text: truncate(article.text, MAX_PREVIEW_LENGTH),
       mismatch_detail:
         score < 0.3

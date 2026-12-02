@@ -502,6 +502,40 @@ describe("Integration: MCP Server Tools", () => {
         expect(tool.inputSchema).toBeDefined();
       }
     });
+
+    it("caps batch array sizes in the input schema", async () => {
+      const { tools } = await client.listTools();
+      const byName = new Map(tools.map((t) => [t.name, t]));
+      const props = (name: string) =>
+        byName.get(name)!.inputSchema.properties as Record<string, any>;
+
+      expect(props("get_laws_batch").requests.maxItems).toBe(20);
+      expect(props("verify_citation").citations.maxItems).toBe(10);
+    });
+
+    it("rejects oversized arrays at schema validation, before the handler", async () => {
+      const requests = Array.from({ length: 21 }, () => ({
+        law_name: "建築基準法",
+        article_number: "第20条",
+      }));
+      const citations = Array.from({ length: 11 }, () => ({
+        law_name: "建築基準法",
+        article_number: "第20条",
+      }));
+
+      for (const [name, args] of [
+        ["get_laws_batch", { requests }],
+        ["verify_citation", { citations }],
+      ] as const) {
+        const result = await client
+          .callTool({ name, arguments: args })
+          .catch((e: Error) => ({ isError: true, content: [{ type: "text", text: e.message }] }));
+        expect(result.isError).toBe(true);
+        // The handler's own count check wording must not appear: the schema rejected it first.
+        expect(getText(result)).not.toMatch(/上限（\d+件）/);
+      }
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
   });
 
   // ── get_law ─────────────────────────────────────

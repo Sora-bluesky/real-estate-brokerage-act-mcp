@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { createServer } from "../src/server.js";
+import { createServer, HTTP_SERVER_OPTIONS } from "../src/server.js";
 
 /**
  * Allowed CORS origins.
@@ -60,7 +60,7 @@ export default async function handler(
     return;
   }
 
-  const server = createServer();
+  const server = createServer(HTTP_SERVER_OPTIONS);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

@@ -29,6 +29,7 @@ const schema = {
           .describe("出力形式"),
       }),
     )
+    .max(MAX_REQUESTS)
     .describe("取得対象の条文リスト（最大20件）"),
 };
 

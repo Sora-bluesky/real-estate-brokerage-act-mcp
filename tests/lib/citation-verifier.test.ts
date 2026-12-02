@@ -74,6 +74,12 @@ describe("calculateMatchScore", () => {
     expect(score).toBe(1.0);
   });
 
+  it("penalizes claimed text that adds content beyond the actual text", () => {
+    // Actual is 4 of the 9 claimed chars → over half the claim is not in the law.
+    const score = calculateMatchScore("建築物は木造に限る", "建築物は");
+    expect(score).toBeCloseTo(4 / 9);
+  });
+
   it("returns 0 for completely different texts", () => {
     const score = calculateMatchScore("あいうえお", "かきくけこ");
     expect(score).toBe(0);
@@ -155,6 +161,54 @@ describe("verifyCitation", () => {
     expect(result.status).toBe("mismatch");
     expect(result.match_score).toBeLessThan(0.8);
     expect(result.mismatch_detail).toBeDefined();
+  });
+
+  it("returns mismatch when a false sentence is appended to the real article", async () => {
+    vi.mocked(resolveLawId).mockResolvedValue(MOCK_RESOLVED);
+    vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
+    vi.mocked(parseArticle).mockReturnValue(MOCK_ARTICLE as any);
+
+    const result = await verifyCitation(
+      "建築基準法",
+      "20",
+      MOCK_ARTICLE.text +
+        "ただし、木造の建築物については、この限りでなく、構造計算を一切要しないものとする。",
+    );
+    expect(result.status).toBe("mismatch");
+    expect(result.match_score).toBeLessThan(0.8);
+  });
+
+  it.each([
+    ["a short false sentence", MOCK_ARTICLE.text + "ただし、免許は不要とする。"],
+    ["a false ending", MOCK_ARTICLE.text.replace("なければならない。", "よい。")],
+  ])("returns mismatch for %s despite a score above 0.8", async (_, claim) => {
+    vi.mocked(resolveLawId).mockResolvedValue(MOCK_RESOLVED);
+    vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
+    vi.mocked(parseArticle).mockReturnValue(MOCK_ARTICLE);
+
+    const score = calculateMatchScore(claim, MOCK_ARTICLE.text);
+    expect(score).toBeGreaterThan(0.8);
+    expect(score).toBeLessThan(1);
+
+    const result = await verifyCitation("建築基準法", "20", claim);
+    expect(result.status).toBe("mismatch");
+    expect(result.match_score).toBe(Math.round(score * 100) / 100);
+  });
+
+  it("caps a mismatch at 0.99 when its score would round to 1", async () => {
+    const text = MOCK_ARTICLE.text.repeat(10);
+    const claim = text + "不要。";
+    vi.mocked(resolveLawId).mockResolvedValue(MOCK_RESOLVED);
+    vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
+    vi.mocked(parseArticle).mockReturnValue({ ...MOCK_ARTICLE, text });
+
+    const score = calculateMatchScore(claim, text);
+    expect(score).toBeLessThan(1);
+    expect(Math.round(score * 100) / 100).toBe(1);
+
+    const result = await verifyCitation("建築基準法", "20", claim);
+    expect(result.status).toBe("mismatch");
+    expect(result.match_score).toBe(0.99);
   });
 
   it("returns verified for empty claimed_text", async () => {

@@ -52,7 +52,15 @@ const INSTRUCTIONS = `あなたは不動産取引の法規照合アシスタン�
 ## 略称対応
 宅建業法=宅地建物取引業法、都計法=都市計画法、建基法=建築基準法、不登法=不動産登記法 等の略称が使用可能です。`;
 
-export function createServer(): McpServer {
+export interface ServerOptions {
+  /** Max laws one check_law_updates call may check. Undefined = no limit (stdio). */
+  maxLawUpdateChecks?: number;
+}
+
+/** Options every public HTTP entry point must pass. */
+export const HTTP_SERVER_OPTIONS: ServerOptions = { maxLawUpdateChecks: 17 };
+
+export function createServer(options: ServerOptions = {}): McpServer {
   const server = new McpServer(
     {
       name: SERVER_NAME,
@@ -67,7 +75,7 @@ export function createServer(): McpServer {
   registerGetFullLawTool(server);
   registerSearchLawTool(server);
   registerGetTsutatsuTool(server);
-  registerCheckLawUpdatesTool(server);
+  registerCheckLawUpdatesTool(server, options.maxLawUpdateChecks);
   registerGetLawsBatchTool(server);
   registerVerifyCitationTool(server);
   registerSuggestRelatedTool(server);
