@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
@@ -23,8 +24,20 @@ function makeResponse() {
   };
 }
 
-function makeRequest(method: string, body?: unknown): VercelRequest {
-  return { method, headers: {}, body } as unknown as VercelRequest;
+function makeRequest(
+  method: string,
+  body?: unknown,
+  origin?: string,
+): VercelRequest {
+  const headers = origin ? { origin } : {};
+  return { method, headers, body } as unknown as VercelRequest;
+}
+
+function allowOriginHeader(res: ReturnType<typeof makeResponse>) {
+  const call = res.setHeader.mock.calls.find(
+    ([name]) => name === "Access-Control-Allow-Origin",
+  );
+  return call?.[1];
 }
 
 describe("MCP HTTP handler", () => {
@@ -53,5 +66,41 @@ describe("MCP HTTP handler", () => {
     expect(handleRequest).toHaveBeenCalledWith(req, res, req.body);
     expect(createServer).toHaveBeenCalledWith({ maxLawUpdateChecks: 17 });
     expect(res.status).not.toHaveBeenCalledWith(405);
+  });
+
+  it("echoes the default allowed origin", async () => {
+    const res = makeResponse();
+    await handler(
+      makeRequest("OPTIONS", undefined, "https://claude.ai"),
+      res as unknown as VercelResponse,
+    );
+    expect(allowOriginHeader(res)).toBe("https://claude.ai");
+  });
+
+  it.each([
+    "https://evil.example",
+    "http://claude.ai",
+    "http://attacker.claude.ai",
+    "https://attacker.claude.ai",
+  ])("sends no Access-Control-Allow-Origin for %s", async (origin) => {
+    const res = makeResponse();
+    await handler(
+      makeRequest("OPTIONS", undefined, origin),
+      res as unknown as VercelResponse,
+    );
+    expect(allowOriginHeader(res)).toBeUndefined();
+  });
+});
+
+describe("vercel.json", () => {
+  it("adds no static Access-Control-Allow-Origin to /api/mcp", () => {
+    const config = JSON.parse(readFileSync("vercel.json", "utf-8")) as {
+      headers?: { source: string; headers: { key: string }[] }[];
+    };
+    const rules = (config.headers ?? []).filter((rule) =>
+      new RegExp(`^${rule.source}$`).test("/api/mcp"),
+    );
+    const keys = rules.flatMap((rule) => rule.headers.map((h) => h.key));
+    expect(keys).not.toContain("Access-Control-Allow-Origin");
   });
 });
