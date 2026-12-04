@@ -47,7 +47,7 @@ export function calculateMatchScore(claimed: string, actual: string): number {
   return lcsLength / maxLen;
 }
 
-const NUMERAL = /[0-9０-９〇一二三四五六七八九十百千万億兆・]/;
+const NUMERAL = /[0-9０-９〇一二三四五六七八九十百千万億兆・.,]/;
 
 /**
  * True if `claimed` occurs in `actual` at a position that does not split a

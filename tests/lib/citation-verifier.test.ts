@@ -92,6 +92,8 @@ describe("calculateMatchScore", () => {
   it.each([
     ["starts inside a number", "百万円", "三百万円以下の罰金"],
     ["ends inside a number", "罰金三百", "三年以下の懲役又は罰金三百万円"],
+    ["starts after an arabic decimal point", "5メートル", "高さ1.5メートル以下"],
+    ["starts after a thousands separator", "000円", "1,000円以下"],
   ])("does not give 1.0 to a claim that %s", (_, claim, actual) => {
     expect(calculateMatchScore(claim, actual)).toBeLessThan(1);
   });
