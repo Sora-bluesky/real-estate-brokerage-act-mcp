@@ -1545,6 +1545,96 @@ describe("egov-parser", () => {
         const result = parseArticle(TEST_LAW_WITH_SUPPL_APPDX, "別表第99");
         expect(result).toBeNull();
       });
+
+      it("accepts a trailing parenthetical after the table number", () => {
+        const result = parseArticle(
+          TEST_LAW_WITH_SUPPL_APPDX,
+          "別表第一（第六条関係）",
+        );
+        expect(result!.article_num).toBe("appdx_1");
+      });
+
+      it.each(["別表第一の九十九", "別表第1の2", "別表第一九"])(
+        "returns null for %s instead of a table whose number is only a prefix",
+        (input) => {
+          expect(parseArticle(TEST_LAW_WITH_SUPPL_APPDX, input)).toBeNull();
+          expect(
+            parseArticleStructured(TEST_LAW_WITH_SUPPL_APPDX, input),
+          ).toBeNull();
+        },
+      );
+
+      describe("tables without a Num attribute", () => {
+        const table = (title: string, cell: string): LawNode => ({
+          tag: "AppdxTable",
+          children: [
+            { tag: "AppdxTableTitle", children: [title] },
+            {
+              tag: "TableStruct",
+              children: [
+                {
+                  tag: "Table",
+                  children: [
+                    {
+                      tag: "TableRow",
+                      children: [
+                        {
+                          tag: "TableColumn",
+                          children: [{ tag: "Sentence", children: [cell] }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+        const law: LawNode = {
+          tag: "Law",
+          children: [
+            {
+              tag: "LawBody",
+              children: [
+                { tag: "LawTitle", children: ["題名テスト法"] },
+                table("別表第十（第三条関係）", "十番の表"),
+                table("別表第二の二（第四条関係）", "二の二の表"),
+              ],
+            },
+          ],
+        };
+
+        it("does not return table 10 for table 1", () => {
+          expect(parseArticle(law, "別表第一")).toBeNull();
+        });
+
+        it("does not return table 2-2 for table 2", () => {
+          expect(parseArticle(law, "別表第二")).toBeNull();
+        });
+
+        it("returns table 2-2 when it is asked for", () => {
+          expect(parseArticle(law, "別表第二の二")!.text).toContain(
+            "二の二の表",
+          );
+        });
+      });
+    });
+
+    describe("main provision article lookup", () => {
+      it.each(["2", "第2条", "第二条"])(
+        "does not return a supplementary article for %s",
+        (input) => {
+          expect(parseArticle(TEST_LAW_WITH_SUPPL_APPDX, input)).toBeNull();
+          expect(
+            parseArticleStructured(TEST_LAW_WITH_SUPPL_APPDX, input),
+          ).toBeNull();
+        },
+      );
+
+      it("still returns the main provision article", () => {
+        const result = parseArticle(TEST_LAW_WITH_SUPPL_APPDX, "1");
+        expect(result!.text).toContain("テストのために制定する");
+      });
     });
 
     describe("parseArticleStructured with 附則/別表", () => {

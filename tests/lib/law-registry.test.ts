@@ -33,6 +33,18 @@ describe("LawRegistry", () => {
       const result = registry.findByName("存在しない法律");
       expect(result).toBeUndefined();
     });
+
+    it("does not map a longer name onto a registered title it contains", () => {
+      expect(registry.findByName("建築基準法施行規則")).toBeUndefined();
+    });
+
+    it.each(["", "  "])("returns undefined for a blank name %j", (name) => {
+      expect(registry.findByName(name)).toBeUndefined();
+    });
+
+    it("returns undefined when a partial name matches more than one law", () => {
+      expect(registry.findByName("宅地建物取引業法施行")).toBeUndefined();
+    });
   });
 
   describe("search", () => {

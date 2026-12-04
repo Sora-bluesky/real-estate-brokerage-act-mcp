@@ -151,12 +151,16 @@ type SpecialSectionRequest =
 function detectSpecialSection(input: string): SpecialSectionRequest | null {
   const s = input.trim();
 
-  // 別表パターン: 別表第一, 別表第1, 別表1
-  const appdxMatch = s.match(/^別表[第]?([一二三四五六七八九十\d]+)/);
+  // 別表パターン: 別表第一, 別表第1, 別表1, 別表第二の二, 別表第一（第六条関係）
+  const appdxMatch = s.match(
+    /^別表第?([一二三四五六七八九十\d]+((?:の[一二三四五六七八九十\d]+)*))(?:[（(][^）)]*[）)])?$/,
+  );
   if (appdxMatch) {
-    const rawNum = appdxMatch[1];
-    const num = /^\d+$/.test(rawNum) ? rawNum : kanjiToArabic(rawNum);
-    if (num) return { type: "appdx_table", tableNum: num };
+    const parts = appdxMatch[1].split("の");
+    const nums = parts.map((p) => (/^\d+$/.test(p) ? p : kanjiToArabic(p)));
+    if (nums.every(Boolean)) {
+      return { type: "appdx_table", tableNum: nums.join("_") };
+    }
   }
   // Bare "別表" without a number
   if (s === "別表") {
@@ -625,7 +629,10 @@ function renderItem(item: LawNode, lines: string[], depth: number): void {
 /**
  * Recursively collect all Article nodes from the law tree.
  */
-function collectArticleNodes(node: LawNode): LawNode[] {
+function collectArticleNodes(
+  node: LawNode,
+  skipSupplProvision = false,
+): LawNode[] {
   const articles: LawNode[] = [];
 
   if (node.tag === "Article") {
@@ -638,9 +645,9 @@ function collectArticleNodes(node: LawNode): LawNode[] {
   }
 
   for (const child of node.children) {
-    if (isLawNode(child)) {
-      articles.push(...collectArticleNodes(child));
-    }
+    if (!isLawNode(child)) continue;
+    if (skipSupplProvision && child.tag === "SupplProvision") continue;
+    articles.push(...collectArticleNodes(child, skipSupplProvision));
   }
 
   return articles;
@@ -682,8 +689,12 @@ function articleNodeToParsed(article: LawNode): ParsedArticle {
  *
  * Returns the raw Article LawNode, or null if not found.
  */
-function findArticleNode(root: LawNode, articleNumber: string): LawNode | null {
-  const allArticles = collectArticleNodes(root);
+function findArticleNode(
+  root: LawNode,
+  articleNumber: string,
+  skipSupplProvision = false,
+): LawNode | null {
+  const allArticles = collectArticleNodes(root, skipSupplProvision);
 
   if (allArticles.length === 0) {
     return null;
@@ -863,14 +874,16 @@ function findAppdxTableNode(root: LawNode, tableNum: string): LawNode | null {
   const byNum = appdxTables.find((n) => n.attr?.["Num"] === tableNum);
   if (byNum) return byNum;
 
-  // Fallback: match by title text containing the number
+  // Fallback: match by title text; the number must not continue (第1 is not 第10 or 第1の2)
+  const titleKey = new RegExp(
+    `別表第${tableNum.replace(/_/g, "の")}(?![0-9の])`,
+  );
   return (
     appdxTables.find((n) => {
       const titleNode = findChildByTag(n, "AppdxTableTitle");
       if (!titleNode) return false;
       const titleText = extractText(titleNode).trim();
-      const normalizedTitle = normalizeKanjiNumbers(titleText);
-      return normalizedTitle.includes(`別表第${tableNum}`);
+      return titleKey.test(normalizeKanjiNumbers(titleText));
     }) ?? null
   );
 }
@@ -1159,7 +1172,8 @@ export function parseArticle(
     return resolveSpecialSectionParsed(root, special);
   }
 
-  const node = findArticleNode(root, articleNumber);
+  // Main provision only: 附則 articles are reached through "附則第N条".
+  const node = findArticleNode(root, articleNumber, true);
   return node ? articleNodeToParsed(node) : null;
 }
 
@@ -1182,7 +1196,8 @@ export function parseArticleStructured(
     return resolveSpecialSectionStructured(root, special);
   }
 
-  const node = findArticleNode(root, articleNumber);
+  // Main provision only: 附則 articles are reached through "附則第N条".
+  const node = findArticleNode(root, articleNumber, true);
   return node ? articleNodeToStructured(node) : null;
 }
 
