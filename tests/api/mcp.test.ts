@@ -100,10 +100,7 @@ describe("vercel.json", () => {
   function hasStaticOrigin(config: {
     headers?: { source: string; headers: { key: string; value: string }[] }[];
   }) {
-    const rules = (config.headers ?? []).filter((rule) =>
-      new RegExp(`^${rule.source}$`).test("/api/mcp"),
-    );
-    return rules.some((rule) =>
+    return (config.headers ?? []).some((rule) =>
       rule.headers.some((h) => h.key.toLowerCase() === "access-control-allow-origin"),
     );
   }
@@ -114,7 +111,13 @@ describe("vercel.json", () => {
     })).toBe(true);
   });
 
-  it("adds no static Access-Control-Allow-Origin to /api/mcp", () => {
+  it.each(["/api/:name", "/api/:path*", "/assets/:file"])("detects a static origin on %s", (source) => {
+    expect(hasStaticOrigin({
+      headers: [{ source, headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
+    })).toBe(true);
+  });
+
+  it("sets no static Access-Control-Allow-Origin in any headers rule", () => {
     expect(hasStaticOrigin(JSON.parse(readFileSync("vercel.json", "utf-8")))).toBe(false);
   });
 });
