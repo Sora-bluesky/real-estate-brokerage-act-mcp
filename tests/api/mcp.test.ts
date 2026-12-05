@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 const { handleRequest, createServer } = vi.hoisted(() => ({
@@ -23,11 +24,25 @@ function makeResponse() {
   };
 }
 
-function makeRequest(method: string, body?: unknown): VercelRequest {
-  return { method, headers: {}, body } as unknown as VercelRequest;
+function makeRequest(
+  method: string,
+  body?: unknown,
+  origin?: string,
+): VercelRequest {
+  const headers = origin ? { origin } : {};
+  return { method, headers, body } as unknown as VercelRequest;
+}
+
+function allowOriginHeader(res: ReturnType<typeof makeResponse>) {
+  const call = res.setHeader.mock.calls.find(
+    ([name]) => name === "Access-Control-Allow-Origin",
+  );
+  return call?.[1];
 }
 
 describe("MCP HTTP handler", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it.each(["GET", "DELETE", "PUT"])("rejects %s with 405 without opening a transport", async (method) => {
     handleRequest.mockClear();
     const res = makeResponse();
@@ -53,5 +68,56 @@ describe("MCP HTTP handler", () => {
     expect(handleRequest).toHaveBeenCalledWith(req, res, req.body);
     expect(createServer).toHaveBeenCalledWith({ maxLawUpdateChecks: 17 });
     expect(res.status).not.toHaveBeenCalledWith(405);
+  });
+
+  it("echoes the default origin independently of the environment", async () => {
+    vi.stubEnv("CORS_ORIGINS", undefined);
+    const res = makeResponse();
+    await handler(
+      makeRequest("OPTIONS", undefined, "https://claude.ai"),
+      res as unknown as VercelResponse,
+    );
+    expect(allowOriginHeader(res)).toBe("https://claude.ai");
+  });
+
+  it.each([
+    "https://evil.example",
+    "http://claude.ai",
+    "http://attacker.claude.ai",
+    "https://attacker.claude.ai",
+  ])("sends no Access-Control-Allow-Origin for %s", async (origin) => {
+    vi.stubEnv("CORS_ORIGINS", undefined);
+    const res = makeResponse();
+    await handler(
+      makeRequest("OPTIONS", undefined, origin),
+      res as unknown as VercelResponse,
+    );
+    expect(allowOriginHeader(res)).toBeUndefined();
+  });
+});
+
+describe("vercel.json", () => {
+  function hasStaticOrigin(config: {
+    headers?: { source: string; headers: { key: string; value: string }[] }[];
+  }) {
+    return (config.headers ?? []).some((rule) =>
+      rule.headers.some((h) => h.key.toLowerCase() === "access-control-allow-origin"),
+    );
+  }
+
+  it("detects a lowercase static wildcard origin", () => {
+    expect(hasStaticOrigin({
+      headers: [{ source: "/api/(.*)", headers: [{ key: "access-control-allow-origin", value: "*" }] }],
+    })).toBe(true);
+  });
+
+  it.each(["/api/:name", "/api/:path*", "/assets/:file"])("detects a static origin on %s", (source) => {
+    expect(hasStaticOrigin({
+      headers: [{ source, headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
+    })).toBe(true);
+  });
+
+  it("sets no static Access-Control-Allow-Origin in any headers rule", () => {
+    expect(hasStaticOrigin(JSON.parse(readFileSync("vercel.json", "utf-8")))).toBe(false);
   });
 });
