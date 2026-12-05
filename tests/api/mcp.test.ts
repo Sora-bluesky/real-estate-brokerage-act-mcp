@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 
 const { handleRequest, createServer } = vi.hoisted(() => ({
@@ -41,6 +41,8 @@ function allowOriginHeader(res: ReturnType<typeof makeResponse>) {
 }
 
 describe("MCP HTTP handler", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
   it.each(["GET", "DELETE", "PUT"])("rejects %s with 405 without opening a transport", async (method) => {
     handleRequest.mockClear();
     const res = makeResponse();
@@ -68,7 +70,8 @@ describe("MCP HTTP handler", () => {
     expect(res.status).not.toHaveBeenCalledWith(405);
   });
 
-  it("echoes the default allowed origin", async () => {
+  it("echoes the default origin independently of the environment", async () => {
+    vi.stubEnv("CORS_ORIGINS", undefined);
     const res = makeResponse();
     await handler(
       makeRequest("OPTIONS", undefined, "https://claude.ai"),
@@ -83,6 +86,7 @@ describe("MCP HTTP handler", () => {
     "http://attacker.claude.ai",
     "https://attacker.claude.ai",
   ])("sends no Access-Control-Allow-Origin for %s", async (origin) => {
+    vi.stubEnv("CORS_ORIGINS", undefined);
     const res = makeResponse();
     await handler(
       makeRequest("OPTIONS", undefined, origin),
@@ -93,14 +97,24 @@ describe("MCP HTTP handler", () => {
 });
 
 describe("vercel.json", () => {
-  it("adds no static Access-Control-Allow-Origin to /api/mcp", () => {
-    const config = JSON.parse(readFileSync("vercel.json", "utf-8")) as {
-      headers?: { source: string; headers: { key: string }[] }[];
-    };
+  function hasStaticOrigin(config: {
+    headers?: { source: string; headers: { key: string; value: string }[] }[];
+  }) {
     const rules = (config.headers ?? []).filter((rule) =>
       new RegExp(`^${rule.source}$`).test("/api/mcp"),
     );
-    const keys = rules.flatMap((rule) => rule.headers.map((h) => h.key));
-    expect(keys).not.toContain("Access-Control-Allow-Origin");
+    return rules.some((rule) =>
+      rule.headers.some((h) => h.key.toLowerCase() === "access-control-allow-origin"),
+    );
+  }
+
+  it("detects a lowercase static wildcard origin", () => {
+    expect(hasStaticOrigin({
+      headers: [{ source: "/api/(.*)", headers: [{ key: "access-control-allow-origin", value: "*" }] }],
+    })).toBe(true);
+  });
+
+  it("adds no static Access-Control-Allow-Origin to /api/mcp", () => {
+    expect(hasStaticOrigin(JSON.parse(readFileSync("vercel.json", "utf-8")))).toBe(false);
   });
 });

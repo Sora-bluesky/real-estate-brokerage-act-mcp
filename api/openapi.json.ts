@@ -6,6 +6,12 @@ export default async function handler(
   res: VercelResponse,
 ): Promise<void> {
   res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
   res.setHeader("Cache-Control", "public, max-age=3600");
 
   const protocol = req.headers["x-forwarded-proto"] ?? "https";
