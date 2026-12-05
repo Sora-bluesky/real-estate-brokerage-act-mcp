@@ -1,4 +1,4 @@
-import { findBestMatch } from "./best-match.js";
+import { getLawTitle } from "./best-match.js";
 import { LawRegistry } from "./law-registry.js";
 import { searchLaws } from "./egov-client.js";
 import type { ResolvedLaw } from "./types.js";
@@ -20,20 +20,16 @@ export async function resolveLawId(
 
   // Step 1: Expand abbreviation (instant, no network)
   const alias = registry.findByName(lawName);
-  const searchName = alias?.title ?? lawName;
+  const searchName = alias?.title ?? lawName.trim();
 
   // Step 2: Search e-Gov API for law_id
   try {
     const result = await searchLaws(searchName);
-    if (result.count === 0) return null;
-
-    const best = findBestMatch(result.laws, searchName);
+    const best = result.laws.find((law) => getLawTitle(law) === searchName);
+    if (!best) return null;
     return {
       law_id: best.law_info.law_id,
-      title:
-        best.revision_info?.law_title ??
-        best.current_revision_info?.law_title ??
-        searchName,
+      title: searchName,
       law_num: best.law_info.law_num,
       source: alias ? "alias" : "egov_search",
     };

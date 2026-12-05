@@ -18,8 +18,6 @@ export class LawRegistry {
 
   /**
    * Find a single alias by exact title or abbreviation.
-   * Falls back to a partial match only when the name is part of exactly one
-   * registered title, so a different law is never substituted for it.
    */
   findByName(name: string): LawAlias | undefined {
     name = name.trim();
@@ -30,12 +28,7 @@ export class LawRegistry {
     if (exact) return exact;
 
     // Abbreviation match
-    const abbr = this.aliases.find((a) => a.abbrev.some((ab) => ab === name));
-    if (abbr) return abbr;
-
-    // Partial match
-    const partial = this.aliases.filter((a) => a.title.includes(name));
-    return partial.length === 1 ? partial[0] : undefined;
+    return this.aliases.find((a) => a.abbrev.includes(name));
   }
 
   /**

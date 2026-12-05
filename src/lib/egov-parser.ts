@@ -153,7 +153,7 @@ function detectSpecialSection(input: string): SpecialSectionRequest | null {
 
   // 別表パターン: 別表第一, 別表第1, 別表1, 別表第二の二, 別表第一（第六条関係）
   const appdxMatch = s.match(
-    /^別表第?([一二三四五六七八九十\d]+((?:の[一二三四五六七八九十\d]+)*))(?:[（(][^）)]*[）)])?$/,
+    /^別表第?([一二三四五六七八九十\d]+(?:の[一二三四五六七八九十\d]+)*)(?:\s*[（(][^）)]*[）)])?$/,
   );
   if (appdxMatch) {
     const parts = appdxMatch[1].split("の");
@@ -882,8 +882,8 @@ function findAppdxTableNode(root: LawNode, tableNum: string): LawNode | null {
     appdxTables.find((n) => {
       const titleNode = findChildByTag(n, "AppdxTableTitle");
       if (!titleNode) return false;
-      const titleText = extractText(titleNode).trim();
-      return titleKey.test(normalizeKanjiNumbers(titleText));
+      const [heading] = extractText(titleNode).split(/[（(]/, 1);
+      return titleKey.test(normalizeKanjiNumbers(heading));
     }) ?? null
   );
 }

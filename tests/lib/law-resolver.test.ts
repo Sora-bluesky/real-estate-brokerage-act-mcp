@@ -47,8 +47,8 @@ describe("resolveLawId", () => {
             law_id: "SHOBO001",
             law_num: "昭和二十三年法律第百八十六号",
           },
-          revision_info: { law_title: "消防法" },
-          current_revision_info: { law_title: "消防法" },
+          revision_info: { law_title: "何かの法律" },
+          current_revision_info: { law_title: "何かの法律" },
         },
       ],
     } as any);
@@ -68,6 +68,24 @@ describe("resolveLawId", () => {
 
     const result = await resolveLawId("存在しない法律");
     expect(result).toBeNull();
+  });
+
+  it("rejects an ambiguous implementing law name", async () => {
+    const prefix = "宅地建物取引業法施行";
+    const laws = ["規則", "令"].map((suffix) => ({
+      law_info: { law_id: suffix },
+      revision_info: { law_title: prefix + suffix },
+    }));
+    vi.mocked(searchLaws).mockResolvedValue({ count: 2, total_count: 2, laws } as any);
+    expect(await resolveLawId(prefix)).toBeNull();
+  });
+
+  it("rejects a sole search result for a different statute", async () => {
+    vi.mocked(searchLaws).mockResolvedValue({
+      count: 1, total_count: 1,
+      laws: [{ law_info: {}, revision_info: { law_title: "借地借家法" } }],
+    } as any);
+    expect(await resolveLawId("借家法")).toBeNull();
   });
 
   it("searches e-Gov with the given name when it only contains a registered title", async () => {
@@ -158,7 +176,7 @@ describe("resolveLawId", () => {
       ],
     } as any);
 
-    const result = await resolveLawId("テスト法");
+    const result = await resolveLawId("正式名称A");
     expect(result!.title).toBe("正式名称A");
   });
 });

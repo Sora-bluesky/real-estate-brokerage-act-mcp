@@ -977,6 +977,15 @@ describe("Integration: MCP Server Tools", () => {
   // ── check_law_updates ────────────────────────────
 
   describe("check_law_updates", () => {
+    function searchResultFor(law_id: string, law_title: string) {
+      const revision = makeRevisionInfo({ law_title });
+      return {
+        count: 1,
+        total_count: 1,
+        laws: [{ law_info: { law_id }, revision_info: revision, current_revision_info: revision }],
+      };
+    }
+
     it("checks a single law by name", async () => {
       setupDefaultRouter();
 
@@ -1004,9 +1013,8 @@ describe("Integration: MCP Server Tools", () => {
             ],
           });
         }
-        // Search endpoint for resolveLawId
         if (url.includes("/laws?law_title=")) {
-          return createMockResponse(SEARCH_RESULT);
+          return createMockResponse(searchResultFor("325CO0000000338", "建築基準法施行令"));
         }
         throw new Error(`Unexpected fetch URL: ${url}`);
       });
@@ -1018,8 +1026,6 @@ describe("Integration: MCP Server Tools", () => {
 
       expect(result.isError).toBeFalsy();
       const text = getText(result);
-      // Note: Revision data may come from cache if the same law_id was queried earlier.
-      // We verify the format is correct rather than specific dates.
       expect(text).toContain("法令改正チェック結果");
     });
 
@@ -1041,9 +1047,8 @@ describe("Integration: MCP Server Tools", () => {
             ],
           });
         }
-        // Search endpoint for resolveLawId
         if (url.includes("/laws?law_title=")) {
-          return createMockResponse(SEARCH_RESULT);
+          return createMockResponse(searchResultFor("325M50004000040", "建築基準法施行規則"));
         }
         throw new Error(`Unexpected fetch URL: ${url}`);
       });

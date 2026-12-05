@@ -5,17 +5,28 @@ import { resolveLawId } from "./law-resolver.js";
 import type { CitationVerification } from "./types.js";
 
 const MAX_PREVIEW_LENGTH = 200;
+const DIGIT = /[0-9０-９〇一二三四五六七八九十百千万億兆]/;
+const NUMBER_PUNCTUATION = /[.,・−－-]/;
 
 /**
  * Normalize text for comparison: collapse whitespace, remove formatting artifacts.
  */
 export function normalizeText(text: string): string {
-  return text
-    .replace(/\s+/g, "")
-    .replace(/[、。，]/g, "")
-    // Keep the decimal point (一・五 is not 一五); unify its two spellings.
-    .replace(/[．・]/g, "・")
-    .replace(/[（）()「」『』【】]/g, "");
+  return text.replace(/[\s、。，．・（）()「」『』【】]+/g, (gap, offset: number) => {
+    const left = text.charAt(offset - 1);
+    const right = text.charAt(offset + gap.length);
+    if (DIGIT.test(left) && DIGIT.test(right)) {
+      if (gap === "・" || gap === "．") return "・";
+      if (gap === "，") return ",";
+      return " ";
+    }
+    // Removing layout must not attach a sign or separator to another number.
+    if (
+      (DIGIT.test(left) && NUMBER_PUNCTUATION.test(right)) ||
+      (NUMBER_PUNCTUATION.test(left) && DIGIT.test(right))
+    ) return " ";
+    return "";
+  });
 }
 
 /**
@@ -47,25 +58,26 @@ export function calculateMatchScore(claimed: string, actual: string): number {
   return lcsLength / maxLen;
 }
 
-const NUMERAL = /[0-9０-９〇一二三四五六七八九十百千万億兆・.,]/;
+function splitsNumber(text: string, offset: number): boolean {
+  const left = text.charAt(offset - 1);
+  const right = text.charAt(offset);
+  if (DIGIT.test(right)) {
+    return DIGIT.test(left) || NUMBER_PUNCTUATION.test(left);
+  }
+  return DIGIT.test(left) && /[.,・]/.test(right) && DIGIT.test(text.charAt(offset + 1));
+}
 
 /**
  * True if `claimed` occurs in `actual` at a position that does not split a
  * number (百万円 inside 三百万円 is not the amount the law states).
  */
 function containsAtNumberBoundary(actual: string, claimed: string): boolean {
-  const first = NUMERAL.test(claimed[0]);
-  const last = NUMERAL.test(claimed[claimed.length - 1]);
   for (
     let i = actual.indexOf(claimed);
     i !== -1;
     i = actual.indexOf(claimed, i + 1)
   ) {
-    const before = actual[i - 1];
-    const after = actual[i + claimed.length];
-    const splitsStart = first && before !== undefined && NUMERAL.test(before);
-    const splitsEnd = last && after !== undefined && NUMERAL.test(after);
-    if (!splitsStart && !splitsEnd) return true;
+    if (!splitsNumber(actual, i) && !splitsNumber(actual, i + claimed.length)) return true;
   }
   return false;
 }

@@ -23,7 +23,7 @@ describe("LawRegistry", () => {
       expect(result!.title).toBe("都市計画法");
     });
 
-    it("finds a law by partial match when no exact or abbreviation match", () => {
+    it("recognizes the short form 借地借家", () => {
       const result = registry.findByName("借地借家");
       expect(result).toBeDefined();
       expect(result!.title).toContain("借地借家");
@@ -32,6 +32,10 @@ describe("LawRegistry", () => {
     it("returns undefined for an unknown law name", () => {
       const result = registry.findByName("存在しない法律");
       expect(result).toBeUndefined();
+    });
+
+    it("does not expand 借家法 to 借地借家法", () => {
+      expect(registry.findByName("借家法")).toBeUndefined();
     });
 
     it("does not map a longer name onto a registered title it contains", () => {

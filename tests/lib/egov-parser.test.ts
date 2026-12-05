@@ -1554,6 +1554,23 @@ describe("egov-parser", () => {
         expect(result!.article_num).toBe("appdx_1");
       });
 
+      it("accepts whitespace before a table annotation", () => {
+        const input = "別表第一　（第六条関係）";
+        expect(parseArticle(TEST_LAW_WITH_SUPPL_APPDX, input)?.article_num).toBe("appdx_1");
+      });
+
+      it("ignores table references inside a title annotation", () => {
+        const law: LawNode = {
+          tag: "LawBody",
+          children: [{
+            tag: "AppdxTable",
+            attr: { Num: "1" },
+            children: [{ tag: "AppdxTableTitle", children: ["別表第一（法別表第二関係）"] }],
+          }],
+        };
+        expect(parseArticle(law, "別表第二")).toBeNull();
+      });
+
       it.each(["別表第一の九十九", "別表第1の2", "別表第一九"])(
         "returns null for %s instead of a table whose number is only a prefix",
         (input) => {

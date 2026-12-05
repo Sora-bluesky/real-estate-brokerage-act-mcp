@@ -42,7 +42,7 @@ export const ALL_LAW_ALIASES: LawAlias[] = [
   },
   {
     title: "借地借家法",
-    abbrev: ["借地借家法"],
+    abbrev: ["借地借家法", "借地借家"],
     group: "契約・民事",
   },
   {

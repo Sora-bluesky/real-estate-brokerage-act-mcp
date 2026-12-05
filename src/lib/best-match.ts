@@ -3,7 +3,7 @@ import type { EgovLawEntry } from "./types.js";
 /**
  * Extract the display title from an e-Gov law entry.
  */
-function getLawTitle(law: EgovLawEntry): string {
+export function getLawTitle(law: EgovLawEntry): string {
   return (
     law.revision_info?.law_title ?? law.current_revision_info?.law_title ?? ""
   );

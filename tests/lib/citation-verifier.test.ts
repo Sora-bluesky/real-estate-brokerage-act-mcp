@@ -66,6 +66,30 @@ describe("normalizeText", () => {
 });
 
 describe("calculateMatchScore", () => {
+  it("keeps list labels separate from amounts", () => {
+    expect.soft(calculateMatchScore("５００円以下", "２　５００円以下")).toBe(1);
+    expect.soft(calculateMatchScore("２５００円以下", "２　５００円以下")).toBeLessThan(1);
+    expect.soft(calculateMatchScore("百万円以下", "一　百万円以下")).toBe(1);
+  });
+
+  it("keeps comma-separated item numbers distinct", () => {
+    const actual = "第１、２号に掲げるもの";
+    expect(calculateMatchScore("第１２号に掲げるもの", actual)).toBeLessThan(1);
+    expect(calculateMatchScore("２号に掲げるもの", actual)).toBe(1);
+  });
+
+  it("keeps the minus sign with a temperature", () => {
+    for (const sign of ["−", "－", "-"]) {
+      const actual = sign + "5度以下";
+      expect.soft(calculateMatchScore("5度以下", actual)).toBeLessThan(1);
+      expect.soft(calculateMatchScore(actual, actual)).toBe(1);
+    }
+  });
+
+  it("ignores middle dots in words", () => {
+    expect(calculateMatchScore("エレベーターホール", "エレベーター・ホール")).toBe(1);
+  });
+
   it("returns 1.0 for exact match after normalization", () => {
     const score = calculateMatchScore("建築物は、自重", "建築物は、自重");
     expect(score).toBe(1.0);
