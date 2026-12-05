@@ -142,7 +142,7 @@ type SpecialSectionRequest =
       amendLawNum: string;
       articleNumber: string;
     }
-  | { type: "appdx_table"; tableNum: string };
+  | { type: "appdx_table"; reference: string };
 
 /**
  * Detect if the article number input is a special section request
@@ -151,20 +151,8 @@ type SpecialSectionRequest =
 function detectSpecialSection(input: string): SpecialSectionRequest | null {
   const s = input.trim();
 
-  // 別表パターン: 別表第一, 別表第1, 別表1, 別表第二の二, 別表第一（第六条関係）
-  const appdxMatch = s.match(
-    /^別表第?([一二三四五六七八九十\d]+(?:の[一二三四五六七八九十\d]+)*)(?:\s*[（(][^）)]*[）)])?$/,
-  );
-  if (appdxMatch) {
-    const parts = appdxMatch[1].split("の");
-    const nums = parts.map((p) => (/^\d+$/.test(p) ? p : kanjiToArabic(p)));
-    if (nums.every(Boolean)) {
-      return { type: "appdx_table", tableNum: nums.join("_") };
-    }
-  }
-  // Bare "別表" without a number
-  if (s === "別表") {
-    return { type: "appdx_table", tableNum: "1" };
+  if (s.startsWith("別表")) {
+    return { type: "appdx_table", reference: s };
   }
 
   // 附則パターン
@@ -858,11 +846,23 @@ function findAmendmentSupplProvision(
   );
 }
 
-/**
- * Find an AppdxTable node by table number.
- * Tries Num attribute first, then falls back to title text matching.
- */
-function findAppdxTableNode(root: LawNode, tableNum: string): LawNode | null {
+const TABLE_NUMBER_PART = "[0-9０-９〇零一二三四五六七八九十百千万億兆]+";
+const TABLE_IDENTIFIER = new RegExp(`^別表第?(${TABLE_NUMBER_PART}(?:の${TABLE_NUMBER_PART})*)`);
+
+function appdxTableNumber(reference: string, allowDescription = false): string | null {
+  if (reference === "別表") return "1";
+  const match = TABLE_IDENTIFIER.exec(reference);
+  if (!match) return null;
+  const suffix = reference.slice(match[0].length);
+  if (!allowDescription && !/^(?:\s*[（(][^）)]*[）)])?$/.test(suffix)) return null;
+  const parts = match[1].normalize("NFKC").split("の").map(
+    (part) => /^\d+$/.test(part) ? part : kanjiToArabic(part),
+  );
+  return parts.every(Boolean) ? parts.join("_") : null;
+}
+
+/** Accept a table number or the complete heading displayed by parseFullLaw. */
+function findAppdxTableNode(root: LawNode, reference: string): LawNode | null {
   const lawBody = findDeep(root, "LawBody");
   if (!lawBody?.children) return null;
 
@@ -870,20 +870,18 @@ function findAppdxTableNode(root: LawNode, tableNum: string): LawNode | null {
     (c): c is LawNode => isLawNode(c) && c.tag === "AppdxTable",
   );
 
-  // Primary: match by Num attribute
-  const byNum = appdxTables.find((n) => n.attr?.["Num"] === tableNum);
-  if (byNum) return byNum;
-
-  // Fallback: match by title text; the number must not continue (第1 is not 第10 or 第1の2)
-  const titleKey = new RegExp(
-    `別表第${tableNum.replace(/_/g, "の")}(?![0-9の])`,
-  );
+  const tableNum = appdxTableNumber(reference);
+  if (tableNum !== null) {
+    const byNum = appdxTables.find((n) => n.attr?.["Num"] === tableNum);
+    if (byNum) return byNum;
+  }
   return (
     appdxTables.find((n) => {
       const titleNode = findChildByTag(n, "AppdxTableTitle");
       if (!titleNode) return false;
-      const [heading] = extractText(titleNode).split(/[（(]/, 1);
-      return titleKey.test(normalizeKanjiNumbers(heading));
+      const title = extractText(titleNode).trim();
+      if (title === reference) return true;
+      return tableNum !== null && appdxTableNumber(title, true) === tableNum;
     }) ?? null
   );
 }
@@ -1013,7 +1011,7 @@ function resolveSpecialSectionParsed(
       return article ? articleNodeToParsed(article) : null;
     }
     case "appdx_table": {
-      const node = findAppdxTableNode(root, request.tableNum);
+      const node = findAppdxTableNode(root, request.reference);
       return node ? appdxTableToParsed(node) : null;
     }
   }
@@ -1048,7 +1046,7 @@ function resolveSpecialSectionStructured(
       return article ? articleNodeToStructured(article) : null;
     }
     case "appdx_table": {
-      const node = findAppdxTableNode(root, request.tableNum);
+      const node = findAppdxTableNode(root, request.reference);
       return node ? appdxTableToStructured(node) : null;
     }
   }

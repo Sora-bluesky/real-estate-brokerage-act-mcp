@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { LawRegistry } from "../../src/lib/law-registry.js";
 
@@ -27,6 +28,12 @@ describe("LawRegistry", () => {
       const result = registry.findByName("借地借家");
       expect(result).toBeDefined();
       expect(result!.title).toContain("借地借家");
+    });
+
+    it("lists 借地借家 in the README alias table", () => {
+      const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8");
+      expect(readme.split("\n").find((line) => /^\|\s*借地借家法\s*\|/.test(line)))
+        .toMatch(/\|\s*借地借家\s*\|$/);
     });
 
     it("returns undefined for an unknown law name", () => {

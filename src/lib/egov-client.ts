@@ -115,8 +115,9 @@ async function fetchJson<T>(url: string): Promise<T> {
  */
 export async function searchLaws(
   lawTitle: string,
+  offset = 0,
 ): Promise<EgovLawSearchResponse> {
-  const cacheKey = `search:${lawTitle}`;
+  const cacheKey = offset === 0 ? `search:${lawTitle}` : `search-page:${offset}:${lawTitle}`;
   const cached = searchCache.get(cacheKey);
   if (cached) {
     recordCacheHit("search", true);
@@ -124,7 +125,8 @@ export async function searchLaws(
   }
   recordCacheHit("search", false);
 
-  const url = `${BASE_URL}/laws?law_title=${encodeURIComponent(lawTitle)}`;
+  const page = offset === 0 ? "" : `&offset=${offset}`;
+  const url = `${BASE_URL}/laws?law_title=${encodeURIComponent(lawTitle)}${page}`;
   const result = await fetchJson<EgovLawSearchResponse>(url);
 
   searchCache.set(cacheKey, result);

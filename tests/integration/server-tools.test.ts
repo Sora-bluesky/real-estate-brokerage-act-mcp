@@ -365,7 +365,7 @@ function setupDefaultRouter() {
     }
 
     // Law revisions endpoint
-    if (url.includes("/law_revisions/")) {
+    if (url.endsWith(`/law_revisions/${DEFAULT_REVISIONS_RESPONSE.law_info.law_id}`)) {
       return createMockResponse(DEFAULT_REVISIONS_RESPONSE);
     }
 
@@ -416,7 +416,7 @@ function setupErrorRouter(options: {
     }
 
     // Law revisions endpoint (needed for check_law_updates)
-    if (url.includes("/law_revisions/")) {
+    if (url.endsWith(`/law_revisions/${DEFAULT_REVISIONS_RESPONSE.law_info.law_id}`)) {
       return createMockResponse(DEFAULT_REVISIONS_RESPONSE);
     }
 
@@ -977,13 +977,23 @@ describe("Integration: MCP Server Tools", () => {
   // ── check_law_updates ────────────────────────────
 
   describe("check_law_updates", () => {
-    function searchResultFor(law_id: string, law_title: string) {
-      const revision = makeRevisionInfo({ law_title });
-      return {
-        count: 1,
-        total_count: 1,
-        laws: [{ law_info: { law_id }, revision_info: revision, current_revision_info: revision }],
-      };
+    function setupRevisionRouter(law_id: string, law_title: string, updates: Record<string, string>[]) {
+      const law_info = { law_id };
+      const revisions = updates.map((fields) => makeRevisionInfo({ ...fields, law_title }));
+      mockFetch.mockImplementation(async (rawUrl: string) => {
+        const url = new URL(rawUrl);
+        if (url.pathname === `/api/2/law_revisions/${law_id}`) {
+          return createMockResponse({ law_info, revisions });
+        }
+        if (url.pathname === "/api/2/laws" && url.searchParams.get("law_title") === law_title) {
+          const revision = revisions[0];
+          return createMockResponse({
+            count: 1, total_count: 1,
+            laws: [{ law_info, revision_info: revision, current_revision_info: revision }],
+          });
+        }
+        throw new Error(`Unexpected fetch URL: ${rawUrl}`);
+      });
     }
 
     it("checks a single law by name", async () => {
@@ -996,28 +1006,14 @@ describe("Integration: MCP Server Tools", () => {
 
       expect(result.isError).toBeFalsy();
       const text = getText(result);
-      expect(text).toContain("法令改正チェック結果");
+      expect(text).toContain("**建築基準法** (325AC0000000201)");
     });
 
     // Use different laws per test to avoid revisionsCache collision
-    it("detects revisions for a law", async () => {
-      mockFetch.mockImplementation(async (url: string) => {
-        if (url.includes("/law_revisions/")) {
-          return createMockResponse({
-            law_info: { law_id: "325CO0000000338" },
-            revisions: [
-              makeRevisionInfo({
-                amendment_promulgate_date: "2026-04-01",
-                repeal_status: "",
-              }),
-            ],
-          });
-        }
-        if (url.includes("/laws?law_title=")) {
-          return createMockResponse(searchResultFor("325CO0000000338", "建築基準法施行令"));
-        }
-        throw new Error(`Unexpected fetch URL: ${url}`);
-      });
+    it("reports revisions for the requested decree and rejects the parent statute route", async () => {
+      setupRevisionRouter("325CO0000000338", "建築基準法施行令", [
+        { amendment_promulgate_date: "2026-04-01", repeal_status: "" },
+      ]);
 
       const result = await client.callTool({
         name: "check_law_updates",
@@ -1026,32 +1022,20 @@ describe("Integration: MCP Server Tools", () => {
 
       expect(result.isError).toBeFalsy();
       const text = getText(result);
-      expect(text).toContain("法令改正チェック結果");
+      expect(text).toContain("**建築基準法施行令** (325CO0000000338)");
+      expect(text).toContain("最新改正公布日: 2026-04-01");
+      expect(mockFetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/law_revisions\/325CO0000000338$/), expect.anything(),
+      );
+      await expect(mockFetch("https://laws.e-gov.go.jp/api/2/law_revisions/325AC0000000201"))
+        .rejects.toThrow("Unexpected fetch URL");
     });
 
     it("shows revision history with show_history=true", async () => {
-      mockFetch.mockImplementation(async (url: string) => {
-        if (url.includes("/law_revisions/")) {
-          return createMockResponse({
-            law_info: { law_id: "325M50004000040" },
-            revisions: [
-              makeRevisionInfo({
-                amendment_promulgate_date: "2025-06-01",
-                repeal_status: "",
-              }),
-              makeRevisionInfo({
-                law_revision_id: "rev0",
-                amendment_promulgate_date: "2024-04-01",
-                repeal_status: "",
-              }),
-            ],
-          });
-        }
-        if (url.includes("/laws?law_title=")) {
-          return createMockResponse(searchResultFor("325M50004000040", "建築基準法施行規則"));
-        }
-        throw new Error(`Unexpected fetch URL: ${url}`);
-      });
+      setupRevisionRouter("325M50004000040", "建築基準法施行規則", [
+        { amendment_promulgate_date: "2025-06-01", repeal_status: "" },
+        { law_revision_id: "rev0", amendment_promulgate_date: "2024-04-01", repeal_status: "" },
+      ]);
 
       const result = await client.callTool({
         name: "check_law_updates",
@@ -1060,7 +1044,8 @@ describe("Integration: MCP Server Tools", () => {
 
       expect(result.isError).toBeFalsy();
       const text = getText(result);
-      expect(text).toContain("改正履歴");
+      expect(text).toContain("建築基準法施行規則 改正履歴");
+      expect(text).toContain("法令ID: 325M50004000040");
       expect(text).toContain("リビジョン一覧");
     });
 
@@ -1143,7 +1128,7 @@ describe("Integration: MCP Server Tools", () => {
         }
 
         // Law revisions
-        if (url.includes("/law_revisions/")) {
+        if (url.endsWith(`/law_revisions/${DEFAULT_REVISIONS_RESPONSE.law_info.law_id}`)) {
           return createMockResponse(DEFAULT_REVISIONS_RESPONSE);
         }
 

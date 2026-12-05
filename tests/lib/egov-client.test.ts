@@ -130,6 +130,18 @@ describe("egov-client", () => {
       expect(resultB).toEqual(responseB);
       expect(mockFetch).toHaveBeenCalledTimes(2);
     });
+
+    it("requests and caches search pages by offset", async () => {
+      const title = "別ページの法律";
+      const first = { laws: [{ law_info: { law_id: "A" } }], total_count: 2, count: 1 };
+      const second = { laws: [{ law_info: { law_id: "B" } }], total_count: 2, count: 1 };
+      mockFetch.mockResolvedValueOnce(createMockResponse(first)).mockResolvedValueOnce(createMockResponse(second));
+      expect(await searchLaws(title)).toEqual(first);
+      expect(await searchLaws(title, 1)).toEqual(second);
+      expect(new URL(mockFetch.mock.calls[1][0]).searchParams.get("offset")).toBe("1");
+      expect(await searchLaws(title, 1)).toEqual(second);
+      expect(mockFetch).toHaveBeenCalledTimes(2);
+    });
   });
 
   describe("getLawData", () => {

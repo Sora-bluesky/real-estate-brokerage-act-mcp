@@ -1559,6 +1559,26 @@ describe("egov-parser", () => {
         expect(parseArticle(TEST_LAW_WITH_SUPPL_APPDX, input)?.article_num).toBe("appdx_1");
       });
 
+      it.each(["手数料", "手数料の額"])("retrieves the displayed %s table heading", (description) => {
+        const heading = `別表第一　${description}（第六条関係）`;
+        const law: LawNode = {
+          tag: "Law",
+          children: [{
+            tag: "LawBody",
+            children: [{
+              tag: "AppdxTable",
+              attr: { Num: "1" },
+              children: [{ tag: "AppdxTableTitle", children: [heading] }],
+            }],
+          }],
+        };
+        const displayed = parseFullLaw(law).split("\n").find((line) => line === heading);
+        expect(displayed).toBe(heading);
+        expect.soft(parseArticle(law, displayed!)?.article_num).toBe("appdx_1");
+        expect.soft(parseArticleStructured(law, displayed!)?.article_num).toBe("appdx_1");
+        expect(parseArticle(law, "別表第一　届出（第六条関係）")).toBeNull();
+      });
+
       it("ignores table references inside a title annotation", () => {
         const law: LawNode = {
           tag: "LawBody",
@@ -1623,6 +1643,15 @@ describe("egov-parser", () => {
 
         it("does not return table 10 for table 1", () => {
           expect(parseArticle(law, "別表第一")).toBeNull();
+        });
+
+        it("uses the leading number in a descriptive heading without Num", () => {
+          const root: LawNode = {
+            tag: "LawBody",
+            children: [table("別表第一手数料（別表第二関係）", "申請料")],
+          };
+          expect(parseArticle(root, "別表第一")?.text).toContain("申請料");
+          expect(parseArticle(root, "別表第二")).toBeNull();
         });
 
         it("does not return table 2-2 for table 2", () => {
