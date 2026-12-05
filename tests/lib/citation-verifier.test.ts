@@ -66,6 +66,51 @@ describe("normalizeText", () => {
 });
 
 describe("calculateMatchScore", () => {
+  it("keeps a spaced sign with its number", () => {
+    for (const sign of ["−", "－", "-", "+", "＋"]) {
+      const source = "気温" + sign + " 5度以下";
+      expect.soft(calculateMatchScore("5度以下", source)).toBeLessThan(1);
+      expect.soft(calculateMatchScore(sign + "5度以下", source)).toBe(1);
+      expect.soft(calculateMatchScore(sign + " 5度以下", sign + "5度以下")).toBe(1);
+    }
+  });
+
+  it("matches 零・五 only as a whole decimal", () => {
+    const source = "高さ零・五メートル以下";
+    expect.soft(calculateMatchScore("五メートル以下", source)).toBeLessThan(1);
+    expect.soft(calculateMatchScore("高さ零", source)).toBeLessThan(1);
+    expect.soft(calculateMatchScore("零・五メートル以下", source)).toBe(1);
+  });
+
+  it.each([
+    ["1/2", "2", "以下"],
+    ["百分の五", "五", "以下"],
+    ["二分の一", "一", "メートル以下"],
+  ])("matches %s only as a whole fraction", (fraction, suffix, unit) => {
+    const source = "限度は" + fraction + unit;
+    expect.soft(calculateMatchScore(suffix + unit, source)).toBeLessThan(1);
+    expect.soft(calculateMatchScore("限度は" + fraction[0], source)).toBeLessThan(1);
+    expect.soft(calculateMatchScore(fraction + unit, source)).toBe(1);
+    expect.soft(calculateMatchScore(suffix + unit, source + "又は" + suffix + unit)).toBe(1);
+  });
+
+  it("compares every number inside a claim as a whole token", () => {
+    expect.soft(calculateMatchScore("額は12円", "額は1 2円")).toBeLessThan(1);
+    expect.soft(calculateMatchScore("額は1 2円", "額は12円")).toBeLessThan(1);
+    expect.soft(calculateMatchScore("率は1/2、温度は−5度", "率は1 / 2、温度は− 5度")).toBe(1);
+  });
+
+  it("rejects a citation cut at any interior boundary of a number", () => {
+    for (const number of ["− 5", "零・五", "二分の一", "百分の五", "1 / 2", "３，０００", "0.25", ".25"]) {
+      expect(calculateMatchScore(number, number)).toBe(1);
+      for (let split = 1; split < number.length; split++) {
+        for (const part of [number.slice(0, split), number.slice(split)]) {
+          expect(calculateMatchScore(part, number), `${part} in ${number}`).toBeLessThan(1);
+        }
+      }
+    }
+  });
+
   it("keeps list labels separate from amounts", () => {
     expect.soft(calculateMatchScore("５００円以下", "２　５００円以下")).toBe(1);
     expect.soft(calculateMatchScore("２５００円以下", "２　５００円以下")).toBeLessThan(1);

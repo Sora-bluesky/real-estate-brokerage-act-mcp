@@ -5,28 +5,43 @@ import { resolveLawId } from "./law-resolver.js";
 import type { CitationVerification } from "./types.js";
 
 const MAX_PREVIEW_LENGTH = 200;
-const DIGIT = /[0-9０-９〇一二三四五六七八九十百千万億兆]/;
-const NUMBER_PUNCTUATION = /[.,・−－-]/;
+const NUMERALS = "[0-9０-９〇零一二三四五六七八九十百千万億兆壱弐参拾萬]+";
+const INTEGER = `${NUMERALS}(?:[,，]${NUMERALS})*`;
+const MAGNITUDE = `(?:${INTEGER}(?:[.．・点]${NUMERALS})?|[.．]${NUMERALS})`;
+const SIGNED_NUMBER = `(?:[+＋−－±-]\\s*)?${MAGNITUDE}`;
+const FRACTION = `\\s*(?:[/／]|分\\s*の)\\s*${SIGNED_NUMBER}`;
+const CITATION_TOKEN = new RegExp(
+  `(${SIGNED_NUMBER}(?:${FRACTION})?)|[^\\s、。，．・（）()「」『』【】]`,
+  "gu",
+);
+
+// Read whole numbers before discarding layout. Other visible characters each
+// form one token, so a quotation can start or end anywhere in ordinary prose.
+function tokenize(text: string): string[] {
+  const tokens: string[] = [];
+  let previousWasNumber = false;
+  for (const [value, number] of text.matchAll(CITATION_TOKEN)) {
+    if (number) {
+      // Keep adjacent numbers legible when normalizeText joins the tokens.
+      if (previousWasNumber) tokens.push(" ");
+      const normalized = number.normalize("NFKC")
+        .replace(/\s+/g, "")
+        .replace(/−/g, "-")
+        .replace(/[・点]/g, ".");
+      tokens.push(normalized);
+    } else {
+      tokens.push(value);
+    }
+    previousWasNumber = Boolean(number);
+  }
+  return tokens;
+}
 
 /**
  * Normalize text for comparison: collapse whitespace, remove formatting artifacts.
  */
 export function normalizeText(text: string): string {
-  return text.replace(/[\s、。，．・（）()「」『』【】]+/g, (gap, offset: number) => {
-    const left = text.charAt(offset - 1);
-    const right = text.charAt(offset + gap.length);
-    if (DIGIT.test(left) && DIGIT.test(right)) {
-      if (gap === "・" || gap === "．") return "・";
-      if (gap === "，") return ",";
-      return " ";
-    }
-    // Removing layout must not attach a sign or separator to another number.
-    if (
-      (DIGIT.test(left) && NUMBER_PUNCTUATION.test(right)) ||
-      (NUMBER_PUNCTUATION.test(left) && DIGIT.test(right))
-    ) return " ";
-    return "";
-  });
+  return tokenize(text).join("");
 }
 
 /**
@@ -34,59 +49,35 @@ export function normalizeText(text: string): string {
  * Returns a value between 0.0 and 1.0.
  */
 export function calculateMatchScore(claimed: string, actual: string): number {
-  const normClaimed = normalizeText(claimed);
-  const normActual = normalizeText(actual);
+  const claim = tokenize(claimed);
+  const source = tokenize(actual);
 
-  if (normClaimed.length === 0 || normActual.length === 0) {
+  if (claim.length === 0 || source.length === 0) {
     return 0;
   }
 
-  // Claimed text is contained in actual text, not starting or ending inside a number
-  if (containsAtNumberBoundary(normActual, normClaimed)) {
-    return 1.0;
-  }
-
-  // Claimed text contains the actual text plus extra content: the extra is not in the law
-  if (normClaimed.includes(normActual)) {
-    return normActual.length / normClaimed.length;
-  }
-
-  // Calculate longest common substring ratio
-  const lcsLength = longestCommonSubstringLength(normClaimed, normActual);
-  const maxLen = Math.max(normClaimed.length, normActual.length);
-
-  return lcsLength / maxLen;
+  if (containsTokens(source, claim)) return 1;
+  if (containsTokens(claim, source)) return source.length / claim.length;
+  return longestCommonTokenRun(claim, source) / Math.max(claim.length, source.length);
 }
 
-function splitsNumber(text: string, offset: number): boolean {
-  const left = text.charAt(offset - 1);
-  const right = text.charAt(offset);
-  if (DIGIT.test(right)) {
-    return DIGIT.test(left) || NUMBER_PUNCTUATION.test(left);
-  }
-  return DIGIT.test(left) && /[.,・]/.test(right) && DIGIT.test(text.charAt(offset + 1));
-}
-
-/**
- * True if `claimed` occurs in `actual` at a position that does not split a
- * number (百万円 inside 三百万円 is not the amount the law states).
- */
-function containsAtNumberBoundary(actual: string, claimed: string): boolean {
+function containsTokens(source: string[], claim: string[]): boolean {
+  const lastStart = source.length - claim.length;
   for (
-    let i = actual.indexOf(claimed);
-    i !== -1;
-    i = actual.indexOf(claimed, i + 1)
+    let start = source.indexOf(claim[0]);
+    start !== -1 && start <= lastStart;
+    start = source.indexOf(claim[0], start + 1)
   ) {
-    if (!splitsNumber(actual, i) && !splitsNumber(actual, i + claimed.length)) return true;
+    if (claim.every((token, offset) => source[start + offset] === token)) return true;
   }
   return false;
 }
 
 /**
- * Find the length of the longest common substring.
+ * Find the length of the longest run of matching tokens.
  * Uses a space-optimized DP approach.
  */
-function longestCommonSubstringLength(a: string, b: string): number {
+function longestCommonTokenRun(a: string[], b: string[]): number {
   // Limit input size to avoid excessive memory usage
   const maxLen = 500;
   const sa = a.length > maxLen ? a.slice(0, maxLen) : a;
