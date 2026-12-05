@@ -12,7 +12,9 @@ const MAX_PREVIEW_LENGTH = 200;
 export function normalizeText(text: string): string {
   return text
     .replace(/\s+/g, "")
-    .replace(/[、。，．・]/g, "")
+    .replace(/[、。，]/g, "")
+    // Keep the decimal point (一・五 is not 一五); unify its two spellings.
+    .replace(/[．・]/g, "・")
     .replace(/[（）()「」『』【】]/g, "");
 }
 
@@ -28,8 +30,8 @@ export function calculateMatchScore(claimed: string, actual: string): number {
     return 0;
   }
 
-  // Check if claimed text is contained in actual text
-  if (normActual.includes(normClaimed)) {
+  // Claimed text is contained in actual text, not starting or ending inside a number
+  if (containsAtNumberBoundary(normActual, normClaimed)) {
     return 1.0;
   }
 
@@ -43,6 +45,29 @@ export function calculateMatchScore(claimed: string, actual: string): number {
   const maxLen = Math.max(normClaimed.length, normActual.length);
 
   return lcsLength / maxLen;
+}
+
+const NUMERAL = /[0-9０-９〇一二三四五六七八九十百千万億兆・.,]/;
+
+/**
+ * True if `claimed` occurs in `actual` at a position that does not split a
+ * number (百万円 inside 三百万円 is not the amount the law states).
+ */
+function containsAtNumberBoundary(actual: string, claimed: string): boolean {
+  const first = NUMERAL.test(claimed[0]);
+  const last = NUMERAL.test(claimed[claimed.length - 1]);
+  for (
+    let i = actual.indexOf(claimed);
+    i !== -1;
+    i = actual.indexOf(claimed, i + 1)
+  ) {
+    const before = actual[i - 1];
+    const after = actual[i + claimed.length];
+    const splitsStart = first && before !== undefined && NUMERAL.test(before);
+    const splitsEnd = last && after !== undefined && NUMERAL.test(after);
+    if (!splitsStart && !splitsEnd) return true;
+  }
+  return false;
 }
 
 /**

@@ -17,14 +17,8 @@ function getAllowedOrigin(requestOrigin: string | undefined): string | null {
     ? envOrigins.split(",").map((o) => o.trim())
     : ["https://claude.ai"];
 
-  if (
-    requestOrigin &&
-    allowed.some(
-      (o) =>
-        requestOrigin === o ||
-        requestOrigin.endsWith("." + new URL(o).hostname),
-    )
-  ) {
+  // Exact match only: scheme, host and port must all be on the list.
+  if (requestOrigin && allowed.includes(requestOrigin)) {
     return requestOrigin;
   }
 

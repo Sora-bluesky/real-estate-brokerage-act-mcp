@@ -70,6 +70,30 @@ describe("resolveLawId", () => {
     expect(result).toBeNull();
   });
 
+  it("searches e-Gov with the given name when it only contains a registered title", async () => {
+    vi.mocked(searchLaws).mockResolvedValue({
+      total_count: 1,
+      count: 1,
+      laws: [
+        {
+          law_info: { law_id: "325M50004000040", law_num: "昭和二十五年建設省令第四十号" },
+          revision_info: { law_title: "建築基準法施行規則" },
+          current_revision_info: { law_title: "建築基準法施行規則" },
+        },
+      ],
+    } as any);
+
+    const result = await resolveLawId("建築基準法施行規則");
+    expect(searchLaws).toHaveBeenCalledWith("建築基準法施行規則");
+    expect(result!.title).toBe("建築基準法施行規則");
+    expect(result!.source).toBe("egov_search");
+  });
+
+  it.each(["", "  "])("returns null for a blank name %j without searching", async (name) => {
+    expect(await resolveLawId(name)).toBeNull();
+    expect(searchLaws).not.toHaveBeenCalled();
+  });
+
   it("returns null when search throws an error", async () => {
     vi.mocked(searchLaws).mockRejectedValue(new Error("API error"));
 

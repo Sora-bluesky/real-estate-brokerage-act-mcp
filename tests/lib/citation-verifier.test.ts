@@ -58,6 +58,11 @@ describe("normalizeText", () => {
   it("handles empty string", () => {
     expect(normalizeText("")).toBe("");
   });
+
+  it("keeps the decimal point between numerals", () => {
+    expect(normalizeText("一・五メートル")).not.toBe(normalizeText("一五メートル"));
+    expect(normalizeText("一．五")).toBe(normalizeText("一・五"));
+  });
 });
 
 describe("calculateMatchScore", () => {
@@ -78,6 +83,27 @@ describe("calculateMatchScore", () => {
     // Actual is 4 of the 9 claimed chars → over half the claim is not in the law.
     const score = calculateMatchScore("建築物は木造に限る", "建築物は");
     expect(score).toBeCloseTo(4 / 9);
+  });
+
+  it("does not give 1.0 to a claim that drops the decimal point", () => {
+    expect(calculateMatchScore("高さ一五メートル", "高さ一・五メートル以下")).toBeLessThan(1);
+  });
+
+  it.each([
+    ["starts inside a number", "百万円", "三百万円以下の罰金"],
+    ["ends inside a number", "罰金三百", "三年以下の懲役又は罰金三百万円"],
+    ["starts after an arabic decimal point", "5メートル", "高さ1.5メートル以下"],
+    ["starts after a thousands separator", "000円", "1,000円以下"],
+  ])("does not give 1.0 to a claim that %s", (_, claim, actual) => {
+    expect(calculateMatchScore(claim, actual)).toBeLessThan(1);
+  });
+
+  it("gives 1.0 when another occurrence of the claim has clean boundaries", () => {
+    expect(calculateMatchScore("百万円", "三百万円又は百万円以下")).toBe(1);
+  });
+
+  it("gives 1.0 to a whole number at a word boundary", () => {
+    expect(calculateMatchScore("三百万円以下", "罰金三百万円以下")).toBe(1);
   });
 
   it("returns 0 for completely different texts", () => {

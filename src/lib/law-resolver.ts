@@ -16,6 +16,8 @@ const registry = new LawRegistry();
 export async function resolveLawId(
   lawName: string,
 ): Promise<ResolvedLaw | null> {
+  if (lawName.trim() === "") return null;
+
   // Step 1: Expand abbreviation (instant, no network)
   const alias = registry.findByName(lawName);
   const searchName = alias?.title ?? lawName;
