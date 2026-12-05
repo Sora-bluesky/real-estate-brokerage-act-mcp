@@ -3,12 +3,14 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import openapi from "../../api/openapi.json.js";
 import tool from "../../api/tools/[name].js";
 
-it.each([
-  ["openapi", openapi, "content-type"],
-  ["openapi", openapi, "accept"],
-  ["tools", tool, "content-type"],
-  ["tools", tool, "accept"],
-] as const)("allows a GET preflight on %s with %s", async (_, handler, requested) => {
+const REQUESTED = ["content-type", "accept", "mcp-session-id", "mcp-protocol-version"] as const;
+
+it.each(
+  [
+    ["openapi", openapi],
+    ["tools", tool],
+  ].flatMap(([name, handler]) => REQUESTED.map((h) => [name, handler, h] as const)),
+)("allows a GET preflight on %s with %s", async (_, handler, requested) => {
   const req = {
     method: "OPTIONS",
     headers: {
