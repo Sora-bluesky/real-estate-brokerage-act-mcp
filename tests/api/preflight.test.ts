@@ -4,15 +4,17 @@ import openapi from "../../api/openapi.json.js";
 import tool from "../../api/tools/[name].js";
 
 it.each([
-  ["openapi", openapi],
-  ["tools", tool],
-] as const)("allows a GET preflight with Content-Type on %s", async (_, handler) => {
+  ["openapi", openapi, "content-type"],
+  ["openapi", openapi, "accept"],
+  ["tools", tool, "content-type"],
+  ["tools", tool, "accept"],
+] as const)("allows a GET preflight on %s with %s", async (_, handler, requested) => {
   const req = {
     method: "OPTIONS",
     headers: {
       origin: "https://client.example",
       "access-control-request-method": "GET",
-      "access-control-request-headers": "content-type",
+      "access-control-request-headers": requested,
     },
   } as VercelRequest;
   const headers = new Headers();
@@ -23,7 +25,7 @@ it.each([
     end: vi.fn(),
   };
   await handler(req, res as unknown as VercelResponse);
-  expect(headers.get("Access-Control-Allow-Headers")?.toLowerCase().split(/,\s*/)).toContain("content-type");
+  expect(headers.get("Access-Control-Allow-Headers")?.toLowerCase().split(/,\s*/)).toContain(requested);
   expect(headers.get("Access-Control-Allow-Methods")?.split(/,\s*/)).toContain("GET");
   expect(headers.get("Access-Control-Allow-Origin")).toBe("*");
   expect(res.status).toHaveBeenCalledWith(204);
