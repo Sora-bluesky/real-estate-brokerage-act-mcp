@@ -6,10 +6,10 @@ import tool from "../../api/tools/[name].js";
 const REQUESTED = ["content-type", "accept", "mcp-session-id", "mcp-protocol-version"] as const;
 
 it.each(
-  [
+  ([
     ["openapi", openapi],
     ["tools", tool],
-  ].flatMap(([name, handler]) => REQUESTED.map((h) => [name, handler, h] as const)),
+  ] as const).flatMap(([name, handler]) => REQUESTED.map((h) => [name, handler, h] as const)),
 )("allows a GET preflight on %s with %s", async (_, handler, requested) => {
   const req = {
     method: "OPTIONS",
