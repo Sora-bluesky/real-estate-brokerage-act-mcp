@@ -55,10 +55,15 @@ const INSTRUCTIONS = `あなたは不動産取引の法規照合アシスタン�
 export interface ServerOptions {
   /** Max laws one check_law_updates call may check. Undefined = no limit (stdio). */
   maxLawUpdateChecks?: number;
+  /** Register get_metrics. Usage counts are shared by every client, so public HTTP leaves it out. Default true (stdio). */
+  includeMetrics?: boolean;
 }
 
 /** Options every public HTTP entry point must pass. */
-export const HTTP_SERVER_OPTIONS: ServerOptions = { maxLawUpdateChecks: 17 };
+export const HTTP_SERVER_OPTIONS: ServerOptions = {
+  maxLawUpdateChecks: 17,
+  includeMetrics: false,
+};
 
 export function createServer(options: ServerOptions = {}): McpServer {
   const server = new McpServer(
@@ -80,7 +85,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
   registerVerifyCitationTool(server);
   registerSuggestRelatedTool(server);
   registerAnalyzeArticleTool(server);
-  registerGetMetricsTool(server);
+  if (options.includeMetrics !== false) registerGetMetricsTool(server);
 
   return server;
 }

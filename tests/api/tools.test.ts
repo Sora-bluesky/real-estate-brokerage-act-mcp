@@ -26,6 +26,7 @@ describe("REST tool handler", () => {
 
     expect(invokeTool).toHaveBeenCalledWith("check_law_updates", {}, {
       maxLawUpdateChecks: 17,
+      includeMetrics: false,
     });
   });
 });

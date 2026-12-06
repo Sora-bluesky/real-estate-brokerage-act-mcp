@@ -66,7 +66,10 @@ describe("MCP HTTP handler", () => {
     const req = makeRequest("POST", { jsonrpc: "2.0" });
     await handler(req, res as unknown as VercelResponse);
     expect(handleRequest).toHaveBeenCalledWith(req, res, req.body);
-    expect(createServer).toHaveBeenCalledWith({ maxLawUpdateChecks: 17 });
+    expect(createServer).toHaveBeenCalledWith({
+      maxLawUpdateChecks: 17,
+      includeMetrics: false,
+    });
     expect(res.status).not.toHaveBeenCalledWith(405);
   });
 
