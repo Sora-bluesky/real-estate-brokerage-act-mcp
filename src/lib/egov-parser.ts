@@ -151,12 +151,20 @@ type SpecialSectionRequest =
 function detectSpecialSection(input: string): SpecialSectionRequest | null {
   const s = input.trim();
 
-  // 別表パターン: 別表第一, 別表第1, 別表1
+  // 別表パターン: 別表第一, 別表第1, 別表1, 別表第二の二
   const appdxMatch = s.match(/^別表[第]?([一二三四五六七八九十\d]+)/);
-  if (appdxMatch) {
-    const rawNum = appdxMatch[1];
-    const num = /^\d+$/.test(rawNum) ? rawNum : kanjiToArabic(rawNum);
-    if (num) return { type: "appdx_table", tableNum: num };
+  const toNum = (raw: string) => {
+    const t = toHalfWidthDigits(raw);
+    return /^\d+$/.test(t) ? t : kanjiToArabic(t);
+  };
+  const num = appdxMatch ? toNum(appdxMatch[1]) : null;
+  const rest = appdxMatch ? s.slice(appdxMatch[0].length) : "";
+  // A number that continues with a numeral (別表第二百) is not read as a table
+  if (num && !TABLE_NUMERAL.test(rest)) {
+    const sub = subtableNumberAt(rest);
+    if (sub === null) return { type: "appdx_table", tableNum: num };
+    const subNum = toNum(sub);
+    if (subNum) return { type: "appdx_table", tableNum: `${num}の${subNum}` };
   }
   // Bare "別表" without a number
   if (s === "別表") {
@@ -869,10 +877,46 @@ function findAppdxTableNode(root: LawNode, tableNum: string): LawNode | null {
       const titleNode = findChildByTag(n, "AppdxTableTitle");
       if (!titleNode) return false;
       const titleText = extractText(titleNode).trim();
-      const normalizedTitle = normalizeKanjiNumbers(titleText);
-      return normalizedTitle.includes(`別表第${tableNum}`);
+      const normalizedTitle = toHalfWidthDigits(
+        normalizeKanjiNumbers(titleText),
+      ).replace(/ノ/g, "の");
+      return containsTableNumber(normalizedTitle, `別表第${tableNum}`);
     }) ?? null
   );
+}
+
+/** A numeral, or a thousands comma before a digit, that continues a table number. */
+const TABLE_NUMERAL = /^(?:[〇一二三四五六七八九十百千万億兆京0-9０-９]|[,，][0-9０-９])/;
+
+/** Kana or kanji: a numeral followed by one starts a word (一部, 一つ, 二列目). */
+const WORD_CHAR = /^[ぁ-ゖァ-ヺー々\u3400-\u9fff\uf900-\ufaff]/;
+
+function toHalfWidthDigits(s: string): string {
+  return s.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+}
+
+/**
+ * The subtable number in の二 or ノ二 at the start of `rest`, or null when
+ * there is none or the numeral starts a word (の一部, の二列目, の二の一部).
+ */
+function subtableNumberAt(rest: string): string | null {
+  const m = rest.match(/^[のノ]([〇一二三四五六七八九十百千0-9０-９]+)/);
+  if (!m || WORD_CHAR.test(rest.slice(m[0].length))) return null;
+  return m[1];
+}
+
+/**
+ * True when the title contains the table reference and the number ends there:
+ * 別表第1 is not found in 別表第10 or 別表第1の2, but is found in 別表第1の1部.
+ */
+function containsTableNumber(title: string, ref: string): boolean {
+  for (let i = title.indexOf(ref); i >= 0; i = title.indexOf(ref, i + 1)) {
+    const rest = title.slice(i + ref.length);
+    // A subtable reference must not end inside a word: 別表第2の2 is not 別表第2の2列目
+    if (ref.includes("の") && WORD_CHAR.test(rest)) continue;
+    if (!TABLE_NUMERAL.test(rest) && subtableNumberAt(rest) === null) return true;
+  }
+  return false;
 }
 
 // ---------------------------------------------------------------------------
