@@ -33,7 +33,7 @@ describe("resolveLawId", () => {
     expect(result!.law_id).toBe("325AC0000000201");
     expect(result!.title).toBe("建築基準法");
     expect(result!.source).toBe("alias");
-    // Should search with the expanded title, not the abbreviation
+    // The abbreviation is looked up as a title first, then the registry title is searched
     expect(searchLaws).toHaveBeenCalledWith("建築基準法");
   });
 
@@ -53,10 +53,10 @@ describe("resolveLawId", () => {
       ],
     } as any);
 
-    const result = await resolveLawId("何かの法律");
+    const result = await resolveLawId("消防法");
     expect(result).not.toBeNull();
     expect(result!.source).toBe("egov_search");
-    expect(searchLaws).toHaveBeenCalledWith("何かの法律");
+    expect(searchLaws).toHaveBeenCalledWith("消防法");
   });
 
   it("returns null when search returns no results", async () => {
@@ -134,7 +134,7 @@ describe("resolveLawId", () => {
       ],
     } as any);
 
-    const result = await resolveLawId("テスト法");
+    const result = await resolveLawId("正式名称A");
     expect(result!.title).toBe("正式名称A");
   });
 });

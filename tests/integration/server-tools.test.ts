@@ -280,6 +280,47 @@ const SEARCH_RESULT: EgovLawSearchResponse = {
   ],
 };
 
+// A search result naming one law, for tools that resolve a law other than 建築基準法.
+function searchResultFor(
+  lawId: string,
+  title: string,
+  lawType: string,
+  lawNum: string,
+  lawNumType: string,
+  lawNumNum: string,
+  titleKana: string,
+): EgovLawSearchResponse {
+  const law = SEARCH_RESULT.laws[0];
+  return {
+    ...SEARCH_RESULT,
+    laws: [
+      {
+        ...law,
+        law_info: {
+          ...law.law_info,
+          law_id: lawId,
+          law_type: lawType,
+          law_num: lawNum,
+          law_num_type: lawNumType,
+          law_num_num: lawNumNum,
+        },
+        revision_info: makeRevisionInfo({
+          law_type: lawType,
+          law_title: title,
+          law_title_kana: titleKana,
+          repeal_status: "",
+        }),
+        current_revision_info: makeRevisionInfo({
+          law_type: lawType,
+          law_title: title,
+          law_title_kana: titleKana,
+          repeal_status: "",
+        }),
+      },
+    ],
+  };
+}
+
 const EMPTY_SEARCH_RESULT: EgovLawSearchResponse = {
   total_count: 0,
   count: 0,
@@ -998,6 +1039,9 @@ describe("Integration: MCP Server Tools", () => {
             law_info: { law_id: "325CO0000000338" },
             revisions: [
               makeRevisionInfo({
+                law_type: "CabinetOrder",
+                law_title: "建築基準法施行令",
+                law_title_kana: "けんちくきじゅんほうしこうれい",
                 amendment_promulgate_date: "2026-04-01",
                 repeal_status: "",
               }),
@@ -1006,7 +1050,17 @@ describe("Integration: MCP Server Tools", () => {
         }
         // Search endpoint for resolveLawId
         if (url.includes("/laws?law_title=")) {
-          return createMockResponse(SEARCH_RESULT);
+          return createMockResponse(
+            searchResultFor(
+              "325CO0000000338",
+              "建築基準法施行令",
+              "CabinetOrder",
+              "昭和二十五年政令第三百三十八号",
+              "CabinetOrder",
+              "338",
+              "けんちくきじゅんほうしこうれい",
+            ),
+          );
         }
         throw new Error(`Unexpected fetch URL: ${url}`);
       });
@@ -1018,9 +1072,17 @@ describe("Integration: MCP Server Tools", () => {
 
       expect(result.isError).toBeFalsy();
       const text = getText(result);
-      // Note: Revision data may come from cache if the same law_id was queried earlier.
-      // We verify the format is correct rather than specific dates.
       expect(text).toContain("法令改正チェック結果");
+      expect(text).toContain("**改正あり: 1件**");
+      expect(text).toContain("- **建築基準法施行令** (325CO0000000338)");
+      expect(text).toContain("最新改正公布日: 2026-04-01");
+      expect(text).not.toContain("廃止検出");
+      expect(
+        mockFetch.mock.calls.some(
+          ([u]) =>
+            new URL(String(u)).pathname === "/api/2/law_revisions/325CO0000000338",
+        ),
+      ).toBe(true);
     });
 
     it("shows revision history with show_history=true", async () => {
@@ -1030,12 +1092,24 @@ describe("Integration: MCP Server Tools", () => {
             law_info: { law_id: "325M50004000040" },
             revisions: [
               makeRevisionInfo({
+                law_type: "MinisterialOrdinance",
+                law_title: "建築基準法施行規則",
+                law_title_kana: "けんちくきじゅんほうしこうきそく",
                 amendment_promulgate_date: "2025-06-01",
+                amendment_enforcement_date: "2025-07-01",
+                amendment_law_title: "改正省令A",
+                current_revision_status: "CurrentEnforced",
                 repeal_status: "",
               }),
               makeRevisionInfo({
                 law_revision_id: "rev0",
+                law_type: "MinisterialOrdinance",
+                law_title: "建築基準法施行規則",
+                law_title_kana: "けんちくきじゅんほうしこうきそく",
                 amendment_promulgate_date: "2024-04-01",
+                amendment_enforcement_date: "2024-06-01",
+                amendment_law_title: "改正省令B",
+                current_revision_status: "PreviousEnforced",
                 repeal_status: "",
               }),
             ],
@@ -1043,7 +1117,17 @@ describe("Integration: MCP Server Tools", () => {
         }
         // Search endpoint for resolveLawId
         if (url.includes("/laws?law_title=")) {
-          return createMockResponse(SEARCH_RESULT);
+          return createMockResponse(
+            searchResultFor(
+              "325M50004000040",
+              "建築基準法施行規則",
+              "MinisterialOrdinance",
+              "昭和二十五年建設省令第四十号",
+              "MinisterialOrdinance",
+              "40",
+              "けんちくきじゅんほうしこうきそく",
+            ),
+          );
         }
         throw new Error(`Unexpected fetch URL: ${url}`);
       });
@@ -1057,6 +1141,18 @@ describe("Integration: MCP Server Tools", () => {
       const text = getText(result);
       expect(text).toContain("改正履歴");
       expect(text).toContain("リビジョン一覧");
+      expect(text).toContain("## 建築基準法施行規則 改正履歴");
+      expect(text).toContain("- 法令ID: 325M50004000040");
+      expect(text).toContain("| 1 | 2025-06-01 | 2025-07-01 | 改正省令A | CurrentEnforced |");
+      expect(text).toContain("| 2 | 2024-04-01 | 2024-06-01 | 改正省令B | PreviousEnforced |");
+      expect(text).toContain("- 状態: has_revisions");
+      expect(text).not.toMatch(/^\| 3 \|/m);
+      expect(
+        mockFetch.mock.calls.some(
+          ([u]) =>
+            new URL(String(u)).pathname === "/api/2/law_revisions/325M50004000040",
+        ),
+      ).toBe(true);
     });
 
     it("returns not found for unknown law name", async () => {

@@ -18,20 +18,12 @@ export class LawRegistry {
 
   /**
    * Find a single alias by exact title or abbreviation.
-   * Falls back to partial match if no exact/abbreviation match is found.
+   * A partial name is not matched: it can name a different law (借家法 is not 借地借家法).
    */
   findByName(name: string): LawAlias | undefined {
-    // Exact match on title
-    const exact = this.aliases.find((a) => a.title === name);
-    if (exact) return exact;
-
-    // Abbreviation match
-    const abbr = this.aliases.find((a) => a.abbrev.some((ab) => ab === name));
-    if (abbr) return abbr;
-
-    // Partial match
-    return this.aliases.find(
-      (a) => a.title.includes(name) || name.includes(a.title),
+    return (
+      this.aliases.find((a) => a.title === name) ??
+      this.aliases.find((a) => a.abbrev.includes(name))
     );
   }
 

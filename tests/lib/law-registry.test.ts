@@ -23,10 +23,9 @@ describe("LawRegistry", () => {
       expect(result!.title).toBe("都市計画法");
     });
 
-    it("finds a law by partial match when no exact or abbreviation match", () => {
-      const result = registry.findByName("借地借家");
-      expect(result).toBeDefined();
-      expect(result!.title).toContain("借地借家");
+    it("does not match a partial name, which can name a different law", () => {
+      expect(registry.findByName("借地借家")).toBeUndefined();
+      expect(registry.findByName("借家法")).toBeUndefined();
     });
 
     it("returns undefined for an unknown law name", () => {
@@ -140,11 +139,16 @@ describe("LawRegistry", () => {
       }
     });
 
-    it("all aliases have non-empty abbrev", () => {
-      const all = registry.getAll();
-      for (const alias of all) {
-        expect(alias.abbrev.length).toBeGreaterThan(0);
+    it("lists no empty abbreviation", () => {
+      for (const alias of registry.getAll()) {
+        for (const ab of alias.abbrev) expect(ab.trim()).not.toBe("");
       }
+    });
+
+    it("does not list another law's title as an abbreviation", () => {
+      // 首都圏整備法 (昭和31年法律第83号) and 近畿圏整備法 (昭和38年法律第129号) are laws of their own
+      expect(registry.findByName("首都圏整備法")).toBeUndefined();
+      expect(registry.findByName("近畿圏整備法")).toBeUndefined();
     });
 
     it("finds newly added laws by name", () => {

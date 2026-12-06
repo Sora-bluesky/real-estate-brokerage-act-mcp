@@ -144,12 +144,14 @@ export const ALL_LAW_ALIASES: LawAlias[] = [
   },
   {
     title: "首都圏の近郊整備地帯及び都市開発区域の整備に関する法律",
-    abbrev: ["首都圏整備法"],
+    // 首都圏整備法 is the title of another law
+    abbrev: [],
     group: "重説・法令上の制限（都市計画）",
   },
   {
     title: "近畿圏の近郊整備区域及び都市開発区域の整備及び開発に関する法律",
-    abbrev: ["近畿圏整備法"],
+    // 近畿圏整備法 is the title of another law
+    abbrev: [],
     group: "重説・法令上の制限（都市計画）",
   },
   {
@@ -271,7 +273,7 @@ export const ALL_LAW_ALIASES: LawAlias[] = [
     group: "重説・法令上の制限（農地・土地）",
   },
   {
-    title: "公有地の拡大の促進に関する法律",
+    title: "公有地の拡大の推進に関する法律",
     abbrev: ["公拡法"],
     group: "重説・法令上の制限（農地・土地）",
   },
@@ -372,8 +374,8 @@ export const ALL_LAW_ALIASES: LawAlias[] = [
     group: "マンション関連",
   },
   {
-    title: "マンションの建替え等の円滑化に関する法律",
-    abbrev: ["マンション建替え法"],
+    title: "マンションの再生等の円滑化に関する法律",
+    abbrev: ["マンション建替え法", "マンションの建替え等の円滑化に関する法律"],
     group: "マンション関連",
   },
 
