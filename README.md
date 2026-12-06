@@ -218,6 +218,8 @@ HTTP 版（Vercel の `/api/mcp` と `/api/tools/check_law_updates`）では、1
 
 パラメータなし。サーバー起動後の稼働時間・ツール呼び出し回数・API リクエスト数・キャッシュヒット率を返す。
 
+stdio 版だけで使えます。回数はそのサーバーを使う全員の合計なので、HTTP 版（Vercel の `/api/mcp` と `/api/tools`）では提供しません。
+
 ## 使用例
 
 ### 条文取得
