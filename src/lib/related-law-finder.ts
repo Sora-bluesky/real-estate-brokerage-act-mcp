@@ -25,12 +25,12 @@ export async function findRelatedLaws(
   lawName: string,
   articleNumber: string,
 ): Promise<RelatedLawSuggestion> {
-  // Look up alias for group info, then resolve law_id via e-Gov
-  const alias = registry.findByName(lawName);
+  // Resolve law_id via e-Gov, then look up the alias for group info by the resolved title
   const resolved = await resolveLawId(lawName);
   if (!resolved) {
     throw new Error(`法令「${lawName}」が見つかりませんでした。`);
   }
+  const alias = registry.findByName(resolved.title);
 
   const lawData = await getLawData(resolved.law_id);
   const article = parseArticle(lawData.law_full_text, articleNumber);

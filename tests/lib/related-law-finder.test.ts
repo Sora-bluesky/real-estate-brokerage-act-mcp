@@ -154,6 +154,21 @@ describe("findRelatedLaws", () => {
     expect(result.directly_referenced).toHaveLength(1);
   });
 
+  it("finds the group of a law given as a search_law label", async () => {
+    vi.mocked(resolveLawId).mockResolvedValue({
+      law_id: "129AC0000000089",
+      title: "民法",
+      law_num: "明治二十九年法律第八十九号",
+      source: "alias",
+    });
+    vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
+    vi.mocked(parseArticle).mockReturnValue(makeArticle([]) as any);
+
+    const result = await findRelatedLaws("民法（民法） [契約・民事]", "1");
+
+    expect(result.same_group_laws.map((l) => l.law_name)).toContain("借地借家法");
+  });
+
   it("includes same_group_laws excluding source law", async () => {
     vi.mocked(resolveLawId).mockResolvedValue(MOCK_RESOLVED);
     vi.mocked(getLawData).mockResolvedValue(MOCK_LAW_DATA as any);
