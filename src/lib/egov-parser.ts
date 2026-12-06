@@ -505,7 +505,15 @@ function extractText(node: LawNode | string): string {
     return "";
   }
 
-  return node.children.map(extractText).join("");
+  // Columns of one sentence (an item's articles and its fine) are separate phrases
+  const kids = node.children;
+  return kids
+    .map((c, i) => (i > 0 && isColumn(c) && isColumn(kids[i - 1]) ? "　" : "") + extractText(c))
+    .join("");
+}
+
+function isColumn(node: LawNode | string): boolean {
+  return typeof node !== "string" && node.tag === "Column";
 }
 
 // ---------------------------------------------------------------------------

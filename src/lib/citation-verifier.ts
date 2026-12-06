@@ -10,10 +10,74 @@ const MAX_PREVIEW_LENGTH = 200;
  * Normalize text for comparison: collapse whitespace, remove formatting artifacts.
  */
 export function normalizeText(text: string): string {
-  return text
-    .replace(/\s+/g, "")
-    .replace(/[、。，．・]/g, "")
-    .replace(/[（）()「」『』【】]/g, "");
+  return normalizeWithMap(text).norm;
+}
+
+// Characters that normalizeText drops
+const DROPPED = /[\s、。，．・（）()「」『』【】]/;
+
+/** normalizeText, plus the index in `text` of each kept character. */
+function normalizeWithMap(text: string): { norm: string; map: number[] } {
+  let norm = "";
+  const map: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (DROPPED.test(text[i])) continue;
+    norm += text[i];
+    map.push(i);
+  }
+  return { norm, map };
+}
+
+const NUMERAL = /[0-9０-９〇零一二三四五六七八九十百千万億兆]/;
+const ARABIC = /[0-9０-９]/;
+const isNumeral = (c: string | undefined) => c !== undefined && NUMERAL.test(c);
+const isArabic = (c: string | undefined) => c !== undefined && ARABIC.test(c);
+
+/** A comma inside 1,500 or １，０００，０００: a 1-3 digit head and 3-digit groups. */
+function isThousandsComma(s: string, i: number): boolean {
+  if (!/[，,]/.test(s[i] ?? "")) return false;
+  let a = i;
+  while (a > 0 && /[0-9０-９,，]/.test(s[a - 1])) a--;
+  let b = i + 1;
+  while (b < s.length && /[0-9０-９,，]/.test(s[b])) b++;
+  return /^[0-9０-９]{1,3}(?:[,，][0-9０-９]{3})+$/.test(s.slice(a, b));
+}
+
+/** A decimal point between two arabic digits (1.5, １．５). */
+const isDecimalPoint = (s: string, i: number) =>
+  /[.．]/.test(s[i] ?? "") && isArabic(s[i - 1]) && isArabic(s[i + 1]);
+
+/** Whether s[i] continues the number that ends at s[i - 1], or s[i - 1] the one at s[i]. */
+const joinsNumber = (s: string, i: number) =>
+  isNumeral(s[i]) || isThousandsComma(s, i) || isDecimalPoint(s, i);
+
+/**
+ * Whether the claim, found at this occurrence of the normalized law text, keeps
+ * every number whole: it neither starts nor ends inside a number, and it does not
+ * join two numbers the law separates. Whitespace and marks other than a thousands
+ * comma or a decimal point separate numbers (一　百万円 is 一 and 百万円).
+ */
+function keepsNumbers(
+  actual: string,
+  aMap: number[],
+  at: number,
+  cMap: number[],
+  len: number,
+): boolean {
+  for (let k = 1; k < len; k++) {
+    const from = aMap[at + k - 1] + 1;
+    const to = aMap[at + k];
+    if (from === to || !isNumeral(actual[from - 1]) || !isNumeral(actual[to])) continue;
+    if (to - from === 1 && isThousandsComma(actual, from)) continue;
+    // The law separates two numbers here: the claim must too
+    if (cMap[k - 1] + 1 === cMap[k]) return false;
+  }
+  const start = aMap[at];
+  const end = aMap[at + len - 1] + 1;
+  if (isDecimalPoint(actual, start) || isDecimalPoint(actual, end - 1)) return false;
+  if (isNumeral(actual[start]) && joinsNumber(actual, start - 1)) return false;
+  if (isNumeral(actual[end - 1]) && joinsNumber(actual, end)) return false;
+  return true;
 }
 
 /**
@@ -21,28 +85,36 @@ export function normalizeText(text: string): string {
  * Returns a value between 0.0 and 1.0.
  */
 export function calculateMatchScore(claimed: string, actual: string): number {
-  const normClaimed = normalizeText(claimed);
-  const normActual = normalizeText(actual);
+  const { norm: normClaimed, map: cMap } = normalizeWithMap(claimed);
+  const { norm: normActual, map: aMap } = normalizeWithMap(actual);
 
   if (normClaimed.length === 0 || normActual.length === 0) {
     return 0;
   }
 
-  // Check if claimed text is contained in actual text
-  if (normActual.includes(normClaimed)) {
-    return 1.0;
+  // Claimed text is contained in actual text and keeps every number whole
+  let found = false;
+  for (
+    let at = normActual.indexOf(normClaimed);
+    at !== -1;
+    at = normActual.indexOf(normClaimed, at + 1)
+  ) {
+    if (keepsNumbers(actual, aMap, at, cMap, normClaimed.length)) return 1.0;
+    found = true;
   }
 
   // Claimed text contains the actual text plus extra content: the extra is not in the law
-  if (normClaimed.includes(normActual)) {
+  if (!found && normClaimed.includes(normActual)) {
     return normActual.length / normClaimed.length;
   }
 
   // Calculate longest common substring ratio
   const lcsLength = longestCommonSubstringLength(normClaimed, normActual);
   const maxLen = Math.max(normClaimed.length, normActual.length);
+  const ratio = lcsLength / maxLen;
 
-  return lcsLength / maxLen;
+  // Contained only by changing a number: never a full match
+  return found ? Math.min(ratio, (normClaimed.length - 1) / normClaimed.length) : ratio;
 }
 
 /**
